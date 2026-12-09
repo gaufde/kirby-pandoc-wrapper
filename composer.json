@@ -1,6 +1,6 @@
 {
     "name": "gaufde/kirby-pandoc-wrapper",
-    "description": "Shared Pandoc binary wrapper for gaufde Kirby plugins",
+    "description": "PHP wrapper for Pandoc for Kirby plugins",
     "type": "library",
     "license": "MIT",
     "require": {
