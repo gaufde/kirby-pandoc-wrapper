@@ -147,13 +147,21 @@ class Pandoc
      */
     private function run(array $args, ?string $stdin = null): string
     {
-        $descriptors = [
-            1 => ['pipe', 'w'],
-            2 => ['pipe', 'w'],
-        ];
+        // Only stdout is a pipe: stdin and stderr go through temp files, so
+        // pandoc can never block on a full pipe that we aren't reading
+        $stderrFile = tmpfile();
+        if ($stderrFile === false) {
+            throw new Exception("Could not create a temp file for pandoc's stderr.");
+        }
+        $descriptors = [1 => ['pipe', 'w'], 2 => $stderrFile];
 
         if ($stdin !== null) {
-            $descriptors[0] = ['pipe', 'r'];
+            $stdinFile = tmpfile();
+            if ($stdinFile === false || fwrite($stdinFile, $stdin) !== strlen($stdin)) {
+                throw new Exception("Could not write pandoc input to a temp file.");
+            }
+            rewind($stdinFile);
+            $descriptors[0] = $stdinFile;
         }
 
         $cmd = implode(' ', array_map('escapeshellarg', [$this->binaryPath, ...$args]));
@@ -164,18 +172,13 @@ class Pandoc
             throw new Exception("Failed to start pandoc process.");
         }
 
-        if ($stdin !== null) {
-            fwrite($pipes[0], $stdin);
-            fclose($pipes[0]);
-        }
-
         $stdout = stream_get_contents($pipes[1]);
         fclose($pipes[1]);
 
-        $stderr = stream_get_contents($pipes[2]);
-        fclose($pipes[2]);
-
         $returnCode = proc_close($process);
+
+        rewind($stderrFile);
+        $stderr = stream_get_contents($stderrFile);
 
         if ($returnCode !== 0) {
             // Only probe the version on failure, so successful conversions stay a single process

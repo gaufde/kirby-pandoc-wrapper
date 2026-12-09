@@ -135,7 +135,11 @@ class Installer
             }
 
             // Atomic on the same filesystem: no request ever sees a partial binary
-            rename($binary, $target);
+            if (!@rename($binary, $target)) {
+                throw new Exception(
+                    "Could not install pandoc binary at {$target}: " . (error_get_last()['message'] ?? 'unknown error')
+                );
+            }
             $log("Installed pandoc {$version} at {$target}");
 
             return $target;
