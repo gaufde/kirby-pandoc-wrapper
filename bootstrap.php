@@ -15,6 +15,12 @@ use Kirby\Cms\App;
  *    to the first copy instead of the newest one;
  *  - the copy selection below must stay small and stable, because old
  *    releases keep running it for as long as plugins ship them.
+ *
+ * Old releases' selection code finds newer copies through these, so they
+ * must never change: the class Gaufde\PandocWrapper\Pandoc, the package
+ * name gaufde/kirby-pandoc-wrapper and its `version` entry in Composer's
+ * installed.php, and the system.loadPlugins:after hook.
+ * tests/BundledCopiesTest.php covers the selection.
  */
 
 // Outside Kirby the package is a plain library

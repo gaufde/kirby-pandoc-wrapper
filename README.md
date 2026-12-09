@@ -103,7 +103,7 @@ Require the package and load your plugin's `vendor/autoload.php` (or rely on the
 
 The package registers itself only once, even when several plugins bundle their own copy, and does nothing when used outside Kirby.
 
-Don't use the wrapper's classes while plugins are still loading (e.g. at the top level of your `index.php`). Use them in hooks, routes, commands and so on.
+Don't use the wrapper's classes while plugins are still loading (e.g. at the top level of your `index.php`) or in a `system.loadPlugins:after` hook, which may run before the wrapper picks the newest copy. Use them in other hooks, routes, commands and so on.
 
 ### Several plugins with different versions
 
@@ -125,6 +125,19 @@ Point your users at the [Getting Pandoc onto the server](#getting-pandoc-onto-th
 **"Extracted pandoc binary doesn't run"** — the install directory is probably on a filesystem mounted `noexec`. Use `--dir` and the `installDir` option to install somewhere executable.
 
 **Shared hosting without shell access** — ask your host to install Pandoc, or upload a Pandoc binary for your server's platform and set `gaufde.kirby-pandoc-wrapper.binary` to its path.
+
+## Development
+
+The tests check which copy of the wrapper wins when several plugins bundle their own:
+
+```sh
+composer install
+composer test
+```
+
+Each test builds fixture plugins with `composer install` and boots Kirby in a separate PHP process, so the `composer` command must be on your `PATH`. No network access is needed after the first install. Development dependencies are resolved for PHP 8.2, Kirby 5's minimum.
+
+Don't optimize the root autoloader (`composer dump-autoload -o`): the tests hide the repo's own copy of the wrapper from it, which an optimized class map prevents. The tests fail with a message saying so if it happens.
 
 
 ## License

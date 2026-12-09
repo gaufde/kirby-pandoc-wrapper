@@ -6,6 +6,10 @@
     "require": {
         "php": ">=8.1"
     },
+    "require-dev": {
+        "getkirby/cms": "^5.0",
+        "phpunit/phpunit": "^11.5"
+    },
     "autoload": {
         "psr-4": {
             "Gaufde\\PandocWrapper\\": "src/"
@@ -15,6 +19,19 @@
         ]
     },
     "suggest": {
-        "ext-curl": "Faster downloads for the pandoc installer"
+        "ext-curl": "Faster downloads for the pandoc installer",
+        "getkirby/cli": "Run `kirby pandoc:install` to download pandoc"
+    },
+    "scripts": {
+        "test": "phpunit"
+    },
+    "config": {
+        "allow-plugins": {
+            "getkirby/composer-installer": false
+        },
+        "platform": {
+            "php": "8.2"
+        },
+        "platform-check": false
     }
 }
