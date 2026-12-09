@@ -61,7 +61,7 @@ Without the Kirby CLI, run the installer directly from your project root. The di
 php -r 'require "vendor/autoload.php"; (new Gaufde\PandocWrapper\Installer("site/cache/pandoc"))->install();'
 ```
 
-The installer needs the `zip` PHP extension on macOS and `phar` on Linux (both are usually enabled), and outbound HTTPS access to GitHub. `curl` is used when available.
+The installer needs a `tar` command (standard on Linux and macOS), PHP's `exec()` (also needed to run Pandoc itself), and outbound HTTPS access to GitHub. `curl` is used when available.
 
 ## Options
 
@@ -83,8 +83,9 @@ $json = $pandoc->convertFile('/path/to/references.bib', 'bibtex', 'csljson');
 // Convert a string via stdin
 $html = $pandoc->convertString('*Hello*', 'markdown', 'html');
 
-// Which binary is being used
+// Which binary is being used, and its version (null if it can't be determined)
 $pandoc->getBinaryPath();
+$pandoc->version();
 ```
 
 Outside Kirby, pass the binary or install directory explicitly:
@@ -94,7 +95,7 @@ $pandoc = new Pandoc(binary: '/usr/local/bin/pandoc');
 $pandoc = new Pandoc(installDir: '/var/lib/myapp/pandoc');
 ```
 
-Both methods throw an `Exception` with Pandoc's stderr output if the conversion fails.
+Both methods throw an `Exception` if the conversion fails. The message includes Pandoc's stderr output, plus the path and version of the binary that was used.
 
 ## For plugin authors
 
@@ -118,7 +119,7 @@ Point your users at the [Getting Pandoc onto the server](#getting-pandoc-onto-th
 
 **Works on the CLI but not in the browser** — the web server user (e.g. `www-data`) must be able to read and execute the installed binary. Run the install command as that user, or fix permissions on the install directory.
 
-**"Installed binary reports version …"** — the install directory is probably on a filesystem mounted `noexec`. Use `--dir` and the `installDir` option to install somewhere executable.
+**"Extracted pandoc binary doesn't run"** — the install directory is probably on a filesystem mounted `noexec`. Use `--dir` and the `installDir` option to install somewhere executable.
 
 **Shared hosting without shell access** — ask your host to install Pandoc, or upload a Pandoc binary for your server's platform and set `gaufde.kirby-pandoc-wrapper.binary` to its path.
 

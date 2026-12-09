@@ -3,9 +3,9 @@
 namespace Gaufde\PandocWrapper;
 
 use Exception;
-use PharData;
+use FilesystemIterator;
+use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
-use ZipArchive;
 
 /**
  * Downloads a pinned, checksum-verified Pandoc release from GitHub into a
@@ -91,7 +91,7 @@ class Installer
             throw new Exception("Could not acquire install lock in {$this->installDir}");
         }
 
-        // Keep the asset's file name so PharData can detect the archive type
+        // Inside installDir so the final rename() stays on one filesystem
         $workDir = "{$this->installDir}/.download-" . bin2hex(random_bytes(4));
 
         try {
@@ -114,21 +114,28 @@ class Installer
             }
 
             $log("Extracting pandoc binary");
-            $tmpBinary = "{$target}.tmp";
-            $this->extractBinary($archive, $tmpBinary);
-            chmod($tmpBinary, 0755);
+            $binary = $this->extractBinary($archive, $workDir);
+            chmod($binary, 0755);
 
-            $version = $this->probeVersion($tmpBinary);
-            if ($version !== self::VERSION) {
-                @unlink($tmpBinary);
+            // A binary Pandoc rejects (e.g. on a noexec mount) or that can't run reports no version
+            try {
+                $version = (new Pandoc(binary: $binary))->version();
+            } catch (Exception) {
+                $version = null;
+            }
+            if ($version === null) {
                 throw new Exception(
-                    "Installed binary reports version '{$version}', expected " . self::VERSION . ". " .
-                    "The install directory may be mounted noexec."
+                    "Extracted pandoc binary doesn't run. The install directory may be mounted noexec."
+                );
+            }
+            if ($version !== self::VERSION) {
+                throw new Exception(
+                    "Extracted pandoc binary reports version {$version}, expected " . self::VERSION . "."
                 );
             }
 
             // Atomic on the same filesystem: no request ever sees a partial binary
-            rename($tmpBinary, $target);
+            rename($binary, $target);
             $log("Installed pandoc {$version} at {$target}");
 
             return $target;
@@ -182,71 +189,24 @@ class Installer
     }
 
     /**
-     * Copy the "<root>/bin/pandoc" entry out of a release archive.
+     * Unpack a release archive into $dir and return the path of its
+     * "<root>/bin/pandoc". `tar` handles both release formats: Linux tar
+     * auto-detects gzip, and macOS's bsdtar also reads zip.
      */
-    private function extractBinary(string $archive, string $destination): void
-    {
-        if (str_ends_with($archive, '.zip')) {
-            if (!class_exists(ZipArchive::class)) {
-                throw new Exception("The zip PHP extension is required to install pandoc on macOS");
-            }
-
-            $zip = new ZipArchive();
-            if ($zip->open($archive) !== true) {
-                throw new Exception("Could not open {$archive}");
-            }
-
-            try {
-                for ($i = 0; $i < $zip->numFiles; $i++) {
-                    $name = $zip->getNameIndex($i);
-                    if (preg_match('#^[^/]+/bin/pandoc$#', $name)) {
-                        $this->copyStream($zip->getStream($name), $destination);
-                        return;
-                    }
-                }
-            } finally {
-                $zip->close();
-            }
-        } else {
-            if (!class_exists(PharData::class)) {
-                throw new Exception("The phar PHP extension is required to install pandoc on Linux");
-            }
-
-            $iterator = new RecursiveIteratorIterator(new PharData($archive));
-            foreach ($iterator as $file) {
-                if (preg_match('#/[^/]+/bin/pandoc$#', $file->getPathname())) {
-                    $this->copyStream(fopen($file->getPathname(), 'rb'), $destination);
-                    return;
-                }
-            }
-        }
-
-        throw new Exception("No bin/pandoc entry found in {$archive}");
-    }
-
-    /**
-     * @param resource|false $source
-     */
-    private function copyStream($source, string $destination): void
-    {
-        $target = fopen($destination, 'wb');
-        if ($source === false || $target === false || stream_copy_to_stream($source, $target) === false) {
-            throw new Exception("Could not write {$destination}");
-        }
-        fclose($source);
-        fclose($target);
-    }
-
-    private function probeVersion(string $binary): ?string
+    private function extractBinary(string $archive, string $dir): string
     {
         $output = [];
-        exec(escapeshellarg($binary) . ' --version 2>&1', $output, $code);
-
-        if ($code !== 0 || !preg_match('/^pandoc ([\d.]+)/', $output[0] ?? '', $matches)) {
-            return null;
+        exec('tar -xf ' . escapeshellarg($archive) . ' -C ' . escapeshellarg($dir) . ' 2>&1', $output, $code);
+        if ($code !== 0) {
+            throw new Exception("Could not extract {$archive}: " . implode("\n", $output));
         }
 
-        return $matches[1];
+        $matches = glob("{$dir}/*/bin/pandoc");
+        if (empty($matches)) {
+            throw new Exception("No bin/pandoc entry found in {$archive}");
+        }
+
+        return $matches[0];
     }
 
     private function makeDir(string $dir): void
@@ -261,10 +221,12 @@ class Installer
         if (!is_dir($dir)) {
             return;
         }
-        foreach (scandir($dir) as $entry) {
-            if ($entry !== '.' && $entry !== '..') {
-                @unlink("{$dir}/{$entry}");
-            }
+        $entries = new RecursiveIteratorIterator(
+            new RecursiveDirectoryIterator($dir, FilesystemIterator::SKIP_DOTS),
+            RecursiveIteratorIterator::CHILD_FIRST
+        );
+        foreach ($entries as $entry) {
+            $entry->isDir() && !$entry->isLink() ? @rmdir($entry->getPathname()) : @unlink($entry->getPathname());
         }
         @rmdir($dir);
     }

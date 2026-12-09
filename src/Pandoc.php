@@ -21,10 +21,12 @@ class Pandoc
      */
     public function __construct(?string $binary = null, ?string $installDir = null)
     {
-        $this->binaryPath = $this->resolveBinary(
-            $binary ?? self::kirbyOption('binary'),
-            $installDir ?? self::defaultInstallDir()
-        );
+        $binary ??= self::kirbyOption('binary');
+
+        // Only look up the default install dir when it's actually needed
+        $this->binaryPath = $binary !== null
+            ? $this->checkBinary($binary)
+            : $this->resolveBinary($installDir ?? self::defaultInstallDir());
     }
 
     /**
@@ -41,15 +43,16 @@ class Pandoc
         return self::kirbyOption('installDir') ?? $kirby->root('cache') . '/pandoc';
     }
 
-    private function resolveBinary(?string $binary, ?string $installDir): string
+    private function checkBinary(string $binary): string
     {
-        if ($binary !== null) {
-            if (!is_file($binary) || !is_executable($binary)) {
-                throw new Exception("Configured pandoc binary is missing or not executable: {$binary}");
-            }
-            return $binary;
+        if (!is_file($binary) || !is_executable($binary)) {
+            throw new Exception("Configured pandoc binary is missing or not executable: {$binary}");
         }
+        return $binary;
+    }
 
+    private function resolveBinary(?string $installDir): string
+    {
         if ($installDir !== null) {
             $installer = new Installer($installDir);
             if ($installer->isInstalled()) {
@@ -125,6 +128,21 @@ class Pandoc
     }
 
     /**
+     * Version reported by `pandoc --version`, or null if it can't be determined.
+     */
+    public function version(): ?string
+    {
+        $output = [];
+        exec(escapeshellarg($this->binaryPath) . ' --version 2>&1', $output, $code);
+
+        if ($code !== 0 || !preg_match('/^pandoc ([\d.]+)/', $output[0] ?? '', $matches)) {
+            return null;
+        }
+
+        return $matches[1];
+    }
+
+    /**
      * @param string[] $args
      */
     private function run(array $args, ?string $stdin = null): string
@@ -160,7 +178,12 @@ class Pandoc
         $returnCode = proc_close($process);
 
         if ($returnCode !== 0) {
-            throw new Exception("Pandoc conversion failed (exit {$returnCode}): {$stderr}");
+            // Only probe the version on failure, so successful conversions stay a single process
+            $version = $this->version() ?? '(unknown version)';
+            throw new Exception(
+                "Pandoc conversion failed (exit {$returnCode}) using pandoc {$version} at {$this->binaryPath}; " .
+                "this plugin is tested with pandoc " . Installer::VERSION . ": {$stderr}"
+            );
         }
 
         return $stdout;
