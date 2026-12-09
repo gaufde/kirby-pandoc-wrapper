@@ -3,53 +3,96 @@
 namespace Gaufde\PandocWrapper;
 
 use Exception;
+use Kirby\Cms\App;
 
 class Pandoc
 {
     private string $binaryPath;
 
-    public function __construct()
+    /**
+     * Binary resolution order:
+     *  1. $binary argument, else the `gaufde.pandoc-wrapper.binary` Kirby option
+     *  2. A binary previously installed by Installer into $installDir
+     *     (default: the `gaufde.pandoc-wrapper.installDir` option, else {cache root}/pandoc)
+     *  3. `pandoc` found on PATH
+     *
+     * Nothing is ever downloaded here; run `kirby pandoc:install` to
+     * install the pinned release.
+     */
+    public function __construct(?string $binary = null, ?string $installDir = null)
     {
-        $this->binaryPath = $this->resolveBinary();
+        $this->binaryPath = $this->resolveBinary(
+            $binary ?? self::kirbyOption('binary'),
+            $installDir ?? self::defaultInstallDir()
+        );
     }
 
-    private function resolveBinary(): string
+    /**
+     * Where the install command puts pandoc when inside a Kirby site.
+     */
+    public static function defaultInstallDir(): ?string
     {
-        $binDir = dirname(__DIR__) . '/bin';
+        $kirby = self::kirby();
 
-        $os = match (true) {
-            stripos(PHP_OS_FAMILY, 'Darwin') !== false => 'darwin',
-            stripos(PHP_OS_FAMILY, 'Linux') !== false  => 'linux',
-            default => throw new Exception(
-                "Unsupported OS family: " . PHP_OS_FAMILY
-            ),
-        };
-
-        $arch = php_uname('m');
-        $arch = match (true) {
-            in_array($arch, ['x86_64', 'amd64'], true)  => 'amd64',
-            in_array($arch, ['aarch64', 'arm64'], true)  => 'arm64',
-            default => throw new Exception(
-                "Unsupported CPU architecture: {$arch}"
-            ),
-        };
-
-        $binary = "{$binDir}/pandoc-{$os}-{$arch}";
-
-        if (!is_file($binary)) {
-            throw new Exception(
-                "Pandoc binary not found at: {$binary}. " .
-                "Please install the correct pandoc build for your platform."
-            );
+        if ($kirby === null) {
+            return null;
         }
 
-        if (!is_executable($binary)) {
-            throw new Exception(
-                "Pandoc binary is not executable: {$binary}. Run: chmod +x {$binary}"
-            );
+        return self::kirbyOption('installDir') ?? $kirby->root('cache') . '/pandoc';
+    }
+
+    private function resolveBinary(?string $binary, ?string $installDir): string
+    {
+        if ($binary !== null) {
+            if (!is_file($binary) || !is_executable($binary)) {
+                throw new Exception("Configured pandoc binary is missing or not executable: {$binary}");
+            }
+            return $binary;
         }
 
-        return $binary;
+        if ($installDir !== null) {
+            $installer = new Installer($installDir);
+            if ($installer->isInstalled()) {
+                return $installer->binaryPath();
+            }
+        }
+
+        if ($found = $this->findOnPath()) {
+            return $found;
+        }
+
+        throw new Exception(
+            "Pandoc not found. Either install pandoc on the system, set the " .
+            "'gaufde.pandoc-wrapper.binary' option to its path, or run `kirby pandoc:install` " .
+            "to download pandoc " . Installer::VERSION . ($installDir !== null ? " into {$installDir}" : "") . "."
+        );
+    }
+
+    private function findOnPath(): ?string
+    {
+        $dirs = explode(PATH_SEPARATOR, getenv('PATH') ?: '');
+
+        // php-fpm often runs with a minimal PATH; check common locations too
+        array_push($dirs, '/usr/local/bin', '/usr/bin', '/opt/homebrew/bin');
+
+        foreach (array_unique(array_filter($dirs)) as $dir) {
+            $candidate = rtrim($dir, '/') . '/pandoc';
+            if (is_file($candidate) && is_executable($candidate)) {
+                return $candidate;
+            }
+        }
+
+        return null;
+    }
+
+    private static function kirby(): ?App
+    {
+        return class_exists(App::class) ? App::instance(null, true) : null;
+    }
+
+    private static function kirbyOption(string $key): ?string
+    {
+        return self::kirby()?->option("gaufde.pandoc-wrapper.{$key}");
     }
 
     /**
@@ -58,38 +101,11 @@ class Pandoc
      */
     public function convertFile(string $filePath, string $fromFormat, string $toFormat): string
     {
-        $descriptors = [
-            1 => ['pipe', 'w'],
-            2 => ['pipe', 'w'],
-        ];
-
-        $cmd = sprintf(
-            '%s --from=%s --to=%s %s',
-            escapeshellarg($this->binaryPath),
-            escapeshellarg($fromFormat),
-            escapeshellarg($toFormat),
-            escapeshellarg($filePath)
-        );
-
-        $process = proc_open($cmd, $descriptors, $pipes);
-
-        if (!is_resource($process)) {
-            throw new Exception("Failed to start pandoc process.");
-        }
-
-        $stdout = stream_get_contents($pipes[1]);
-        fclose($pipes[1]);
-
-        $stderr = stream_get_contents($pipes[2]);
-        fclose($pipes[2]);
-
-        $returnCode = proc_close($process);
-
-        if ($returnCode !== 0) {
-            throw new Exception("Pandoc conversion failed (exit {$returnCode}): {$stderr}");
-        }
-
-        return $stdout;
+        return $this->run([
+            '--from=' . $fromFormat,
+            '--to=' . $toFormat,
+            $filePath,
+        ]);
     }
 
     /**
@@ -97,18 +113,32 @@ class Pandoc
      */
     public function convertString(string $content, string $fromFormat, string $toFormat): string
     {
+        return $this->run([
+            '--from=' . $fromFormat,
+            '--to=' . $toFormat,
+        ], $content);
+    }
+
+    public function getBinaryPath(): string
+    {
+        return $this->binaryPath;
+    }
+
+    /**
+     * @param string[] $args
+     */
+    private function run(array $args, ?string $stdin = null): string
+    {
         $descriptors = [
-            0 => ['pipe', 'r'],
             1 => ['pipe', 'w'],
             2 => ['pipe', 'w'],
         ];
 
-        $cmd = sprintf(
-            '%s --from=%s --to=%s',
-            escapeshellarg($this->binaryPath),
-            escapeshellarg($fromFormat),
-            escapeshellarg($toFormat)
-        );
+        if ($stdin !== null) {
+            $descriptors[0] = ['pipe', 'r'];
+        }
+
+        $cmd = implode(' ', array_map('escapeshellarg', [$this->binaryPath, ...$args]));
 
         $process = proc_open($cmd, $descriptors, $pipes);
 
@@ -116,8 +146,10 @@ class Pandoc
             throw new Exception("Failed to start pandoc process.");
         }
 
-        fwrite($pipes[0], $content);
-        fclose($pipes[0]);
+        if ($stdin !== null) {
+            fwrite($pipes[0], $stdin);
+            fclose($pipes[0]);
+        }
 
         $stdout = stream_get_contents($pipes[1]);
         fclose($pipes[1]);
@@ -132,10 +164,5 @@ class Pandoc
         }
 
         return $stdout;
-    }
-
-    public function getBinaryPath(): string
-    {
-        return $this->binaryPath;
     }
 }

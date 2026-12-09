@@ -10,5 +10,10 @@
         "psr-4": {
             "Gaufde\\PandocWrapper\\": "src/"
         }
+    },
+    "suggest": {
+        "ext-curl": "Faster downloads for the pandoc installer",
+        "ext-phar": "Required to install pandoc on Linux",
+        "ext-zip": "Required to install pandoc on macOS"
     }
 }

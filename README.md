@@ -1,0 +1,130 @@
+# Pandoc Wrapper
+
+A small PHP wrapper around the [Pandoc](https://pandoc.org) binary. It finds a Pandoc executable on the server and runs conversions through it.
+
+The package does **not** bundle Pandoc. Pandoc either comes from the system, from a path you configure, or from an explicit install command that fetches a pinned, checksum-verified release.
+
+## Requirements
+
+- PHP 8.1+
+- `proc_open` enabled (used to run Pandoc)
+- macOS or Linux, on x86_64 or arm64
+
+## Installation
+
+
+```sh
+composer require gaufde/pandoc-wrapper
+```
+
+## Getting Pandoc onto the server
+
+The wrapper looks for Pandoc in this order and uses the first one it finds:
+
+1. **A configured path** — the `gaufde.pandoc-wrapper.binary` option (or the `$binary` constructor argument).
+2. **A Pandoc installed by the install command** — in the install directory (see [Options](#options)).
+3. **A system Pandoc** — `pandoc` on `PATH`, plus `/usr/local/bin`, `/usr/bin` and `/opt/homebrew/bin` (php-fpm often runs with a minimal `PATH`).
+
+If none is found, conversions throw an exception explaining these three options.
+
+### Option A: use a system Pandoc
+
+Install Pandoc with your package manager (`brew install pandoc`, `apt install pandoc`, …) or point the wrapper at an existing binary:
+
+```php
+// site/config/config.php
+return [
+    'gaufde.pandoc-wrapper.binary' => '/opt/pandoc/bin/pandoc',
+];
+```
+
+### Option B: run the install command
+
+With the [Kirby CLI](https://github.com/getkirby/cli):
+
+```sh
+kirby pandoc:install
+```
+
+This downloads Pandoc 3.9 for the current platform from the [official GitHub release](https://github.com/jgm/pandoc/releases/tag/3.9), verifies its SHA-256 checksum against the value pinned in this package, checks that it runs, and installs it into `{cache root}/pandoc`. Run it once per server, e.g. as a deploy step.
+
+| Flag | Description |
+| --- | --- |
+| `--dir`, `-d` | Install somewhere other than the configured install directory |
+| `--force`, `-f` | Re-download even if Pandoc 3.9 is already installed |
+
+Running it again is safe: it does nothing if the pinned version is already installed.
+
+Without the Kirby CLI, run the installer directly from your project root. The directory must match the install directory the wrapper looks in (your site's cache root + `/pandoc` by default):
+
+```sh
+php -r 'require "vendor/autoload.php"; (new Gaufde\PandocWrapper\Installer("site/cache/pandoc"))->install();'
+```
+
+The installer needs the `zip` PHP extension on macOS and `phar` on Linux (both are usually enabled), and outbound HTTPS access to GitHub. `curl` is used when available.
+
+## Options
+
+| Option | Default | Description |
+| --- | --- | --- |
+| `gaufde.pandoc-wrapper.binary` | `null` | Absolute path to a Pandoc executable. Takes precedence over everything else. |
+| `gaufde.pandoc-wrapper.installDir` | `{cache root}/pandoc` | Where `pandoc:install` puts Pandoc and where the wrapper looks for it. |
+
+## Usage
+
+```php
+use Gaufde\PandocWrapper\Pandoc;
+
+$pandoc = new Pandoc();
+
+// Convert a file on disk
+$json = $pandoc->convertFile('/path/to/references.bib', 'bibtex', 'csljson');
+
+// Convert a string via stdin
+$html = $pandoc->convertString('*Hello*', 'markdown', 'html');
+
+// Which binary is being used
+$pandoc->getBinaryPath();
+```
+
+Outside Kirby, pass the binary or install directory explicitly:
+
+```php
+$pandoc = new Pandoc(binary: '/usr/local/bin/pandoc');
+$pandoc = new Pandoc(installDir: '/var/lib/myapp/pandoc');
+```
+
+Both methods throw an `Exception` with Pandoc's stderr output if the conversion fails.
+
+## For plugin authors
+
+Require the package and register the install command in your plugin's `index.php` so your users can run `kirby pandoc:install`:
+
+```php
+Kirby::plugin('you/your-plugin', [
+    'commands' => [
+        'pandoc:install' => \Gaufde\PandocWrapper\KirbyCommands::install(),
+    ],
+]);
+```
+
+Several plugins can register the same command; they all install the same pinned version into the same directory.
+
+Point your users at the [Getting Pandoc onto the server](#getting-pandoc-onto-the-server) section of this README, and consider adding `"getkirby/cli": "Run kirby pandoc:install"` to your plugin's `suggest`.
+
+## Troubleshooting
+
+**"Pandoc not found"** — none of the three sources above produced a binary. Install Pandoc, set `gaufde.pandoc-wrapper.binary`, or run `kirby pandoc:install`.
+
+**Works on the CLI but not in the browser** — the web server user (e.g. `www-data`) must be able to read and execute the installed binary. Run the install command as that user, or fix permissions on the install directory.
+
+**"Installed binary reports version …"** — the install directory is probably on a filesystem mounted `noexec`. Use `--dir` and the `installDir` option to install somewhere executable.
+
+**Shared hosting without shell access** — ask your host to install Pandoc, or upload a Pandoc binary for your server's platform and set `gaufde.pandoc-wrapper.binary` to its path.
+
+
+## License
+
+This wrapper is MIT licensed.
+
+Pandoc itself is © John MacFarlane and licensed under the [GPL-2.0-or-later](https://github.com/jgm/pandoc/blob/main/COPYRIGHT). This package does not distribute Pandoc; the install command downloads it directly from the official Pandoc releases.
