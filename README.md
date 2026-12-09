@@ -103,6 +103,17 @@ Require the package and load your plugin's `vendor/autoload.php` (or rely on the
 
 The package registers itself only once, even when several plugins bundle their own copy, and does nothing when used outside Kirby.
 
+Don't use the wrapper's classes while plugins are still loading (e.g. at the top level of your `index.php`). Use them in hooks, routes, commands and so on.
+
+### Several plugins with different versions
+
+PHP can load only one copy of a class per request, so when several plugins bundle the wrapper in their own `vendor/`, all of them share one copy:
+
+- **Composer installs** (plugins required from the site's `composer.json`) have only one copy. Composer picks a version that satisfies every plugin, or fails at install time. Recommend this to your users.
+- **Bundled copies** (zip downloads, Git submodules): once all plugins are loaded, the wrapper picks the newest bundled copy and loads every wrapper class from it. Branch installs such as `dev-main` count as older than any release, while branch aliases such as `0.1.x-dev` count as newer than every `0.1` release. If a wrapper class was already loaded before that point, every other class comes from that same copy instead.
+
+Because an older plugin may end up running on a newer wrapper, the wrapper keeps its public API backwards compatible within a release series: new releases only add features. A breaking change will ship under a new namespace and plugin name, so both versions can run side by side.
+
 Point your users at the [Getting Pandoc onto the server](#getting-pandoc-onto-the-server) section of this README, and consider adding `"getkirby/cli": "Run kirby pandoc:install"` to your plugin's `suggest`.
 
 ## Troubleshooting

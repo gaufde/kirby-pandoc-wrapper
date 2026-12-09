@@ -5,45 +5,30 @@ namespace Gaufde\PandocWrapper;
 use Throwable;
 
 /**
- * Kirby CLI command definitions. bootstrap.php registers these
- * automatically; plugins no longer need to register them themselves.
+ * Kirby CLI command actions. bootstrap.php registers the commands
+ * themselves, so loading them never loads this class.
  */
 class KirbyCommands
 {
-    public static function install(): array
+    /**
+     * Action of `kirby pandoc:install`.
+     */
+    public static function run($cli): void
     {
-        return [
-            'description' => 'Download and verify pandoc ' . Installer::VERSION . ' for this server',
-            'args'        => [
-                'dir' => [
-                    'prefix'      => 'd',
-                    'longPrefix'  => 'dir',
-                    'description' => 'Install directory (default: gaufde.kirby-pandoc-wrapper.installDir option or {cache root}/pandoc)',
-                ],
-                'force' => [
-                    'prefix'      => 'f',
-                    'longPrefix'  => 'force',
-                    'description' => 'Re-download even if already installed',
-                    'noValue'     => true,
-                ],
-            ],
-            'command' => static function ($cli): void {
-                $cli->kirby();
+        $cli->kirby();
 
-                $dir = $cli->arg('dir') ?: Pandoc::defaultInstallDir();
+        $dir = $cli->arg('dir') ?: Pandoc::defaultInstallDir();
 
-                try {
-                    $binary = (new Installer($dir))->install(
-                        (bool)$cli->arg('force'),
-                        static fn (string $message) => $cli->out($message)
-                    );
-                } catch (Throwable $e) {
-                    $cli->error($e->getMessage());
-                    return;
-                }
+        try {
+            $binary = (new Installer($dir))->install(
+                (bool)$cli->arg('force'),
+                static fn (string $message) => $cli->out($message)
+            );
+        } catch (Throwable $e) {
+            $cli->error($e->getMessage());
+            return;
+        }
 
-                $cli->success("Pandoc ready: {$binary}");
-            },
-        ];
+        $cli->success("Pandoc ready: {$binary}");
     }
 }
