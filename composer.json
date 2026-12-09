@@ -1,5 +1,5 @@
 {
-    "name": "gaufde/pandoc-wrapper",
+    "name": "gaufde/kirby-pandoc-wrapper",
     "description": "Shared Pandoc binary wrapper for gaufde Kirby plugins",
     "type": "library",
     "license": "MIT",

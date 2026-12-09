@@ -21,7 +21,7 @@ class KirbyCommands
                 'dir' => [
                     'prefix'      => 'd',
                     'longPrefix'  => 'dir',
-                    'description' => 'Install directory (default: gaufde.pandoc-wrapper.installDir option or {cache root}/pandoc)',
+                    'description' => 'Install directory (default: gaufde.kirby-pandoc-wrapper.installDir option or {cache root}/pandoc)',
                 ],
                 'force' => [
                     'prefix'      => 'f',

@@ -1,4 +1,4 @@
-# Pandoc Wrapper
+# Kirby Pandoc Wrapper
 
 A small PHP wrapper around the [Pandoc](https://pandoc.org) binary. It finds a Pandoc executable on the server and runs conversions through it.
 
@@ -14,14 +14,14 @@ The package does **not** bundle Pandoc. Pandoc either comes from the system, fro
 
 
 ```sh
-composer require gaufde/pandoc-wrapper
+composer require gaufde/kirby-pandoc-wrapper
 ```
 
 ## Getting Pandoc onto the server
 
 The wrapper looks for Pandoc in this order and uses the first one it finds:
 
-1. **A configured path** — the `gaufde.pandoc-wrapper.binary` option (or the `$binary` constructor argument).
+1. **A configured path** — the `gaufde.kirby-pandoc-wrapper.binary` option (or the `$binary` constructor argument).
 2. **A Pandoc installed by the install command** — in the install directory (see [Options](#options)).
 3. **A system Pandoc** — `pandoc` on `PATH`, plus `/usr/local/bin`, `/usr/bin` and `/opt/homebrew/bin` (php-fpm often runs with a minimal `PATH`).
 
@@ -34,7 +34,7 @@ Install Pandoc with your package manager (`brew install pandoc`, `apt install pa
 ```php
 // site/config/config.php
 return [
-    'gaufde.pandoc-wrapper.binary' => '/opt/pandoc/bin/pandoc',
+    'gaufde.kirby-pandoc-wrapper.binary' => '/opt/pandoc/bin/pandoc',
 ];
 ```
 
@@ -67,8 +67,8 @@ The installer needs the `zip` PHP extension on macOS and `phar` on Linux (both a
 
 | Option | Default | Description |
 | --- | --- | --- |
-| `gaufde.pandoc-wrapper.binary` | `null` | Absolute path to a Pandoc executable. Takes precedence over everything else. |
-| `gaufde.pandoc-wrapper.installDir` | `{cache root}/pandoc` | Where `pandoc:install` puts Pandoc and where the wrapper looks for it. |
+| `gaufde.kirby-pandoc-wrapper.binary` | `null` | Absolute path to a Pandoc executable. Takes precedence over everything else. |
+| `gaufde.kirby-pandoc-wrapper.installDir` | `{cache root}/pandoc` | Where `pandoc:install` puts Pandoc and where the wrapper looks for it. |
 
 ## Usage
 
@@ -114,13 +114,13 @@ Point your users at the [Getting Pandoc onto the server](#getting-pandoc-onto-th
 
 ## Troubleshooting
 
-**"Pandoc not found"** — none of the three sources above produced a binary. Install Pandoc, set `gaufde.pandoc-wrapper.binary`, or run `kirby pandoc:install`.
+**"Pandoc not found"** — none of the three sources above produced a binary. Install Pandoc, set `gaufde.kirby-pandoc-wrapper.binary`, or run `kirby pandoc:install`.
 
 **Works on the CLI but not in the browser** — the web server user (e.g. `www-data`) must be able to read and execute the installed binary. Run the install command as that user, or fix permissions on the install directory.
 
 **"Installed binary reports version …"** — the install directory is probably on a filesystem mounted `noexec`. Use `--dir` and the `installDir` option to install somewhere executable.
 
-**Shared hosting without shell access** — ask your host to install Pandoc, or upload a Pandoc binary for your server's platform and set `gaufde.pandoc-wrapper.binary` to its path.
+**Shared hosting without shell access** — ask your host to install Pandoc, or upload a Pandoc binary for your server's platform and set `gaufde.kirby-pandoc-wrapper.binary` to its path.
 
 
 ## License

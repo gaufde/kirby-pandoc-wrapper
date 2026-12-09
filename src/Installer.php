@@ -155,7 +155,7 @@ class Installer
                     CURLOPT_FAILONERROR    => true,
                     CURLOPT_CONNECTTIMEOUT => 30,
                     CURLOPT_TIMEOUT        => 600,
-                    CURLOPT_USERAGENT      => 'gaufde/pandoc-wrapper',
+                    CURLOPT_USERAGENT      => 'gaufde/kirby-pandoc-wrapper',
                 ]);
                 $ok    = curl_exec($curl);
                 $error = curl_error($curl);
@@ -169,7 +169,7 @@ class Installer
             $context = stream_context_create(['http' => [
                 'follow_location' => 1,
                 'timeout'         => 600,
-                'user_agent'      => 'gaufde/pandoc-wrapper',
+                'user_agent'      => 'gaufde/kirby-pandoc-wrapper',
             ]]);
             $source = @fopen($url, 'rb', false, $context);
             if ($source === false || stream_copy_to_stream($source, $handle) === false) {

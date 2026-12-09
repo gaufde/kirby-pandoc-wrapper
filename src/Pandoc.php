@@ -11,9 +11,9 @@ class Pandoc
 
     /**
      * Binary resolution order:
-     *  1. $binary argument, else the `gaufde.pandoc-wrapper.binary` Kirby option
+     *  1. $binary argument, else the `gaufde.kirby-pandoc-wrapper.binary` Kirby option
      *  2. A binary previously installed by Installer into $installDir
-     *     (default: the `gaufde.pandoc-wrapper.installDir` option, else {cache root}/pandoc)
+     *     (default: the `gaufde.kirby-pandoc-wrapper.installDir` option, else {cache root}/pandoc)
      *  3. `pandoc` found on PATH
      *
      * Nothing is ever downloaded here; run `kirby pandoc:install` to
@@ -63,7 +63,7 @@ class Pandoc
 
         throw new Exception(
             "Pandoc not found. Either install pandoc on the system, set the " .
-            "'gaufde.pandoc-wrapper.binary' option to its path, or run `kirby pandoc:install` " .
+            "'gaufde.kirby-pandoc-wrapper.binary' option to its path, or run `kirby pandoc:install` " .
             "to download pandoc " . Installer::VERSION . ($installDir !== null ? " into {$installDir}" : "") . "."
         );
     }
@@ -92,7 +92,7 @@ class Pandoc
 
     private static function kirbyOption(string $key): ?string
     {
-        return self::kirby()?->option("gaufde.pandoc-wrapper.{$key}");
+        return self::kirby()?->option("gaufde.kirby-pandoc-wrapper.{$key}");
     }
 
     /**
