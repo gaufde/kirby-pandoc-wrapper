@@ -99,17 +99,9 @@ Both methods throw an `Exception` if the conversion fails. The message includes 
 
 ## For plugin authors
 
-Require the package and register the install command in your plugin's `index.php` so your users can run `kirby pandoc:install`:
+Require the package and load your plugin's `vendor/autoload.php` (or rely on the site's Composer autoloader). The package registers itself as the Kirby plugin `gaufde/kirby-pandoc-wrapper`, which provides the `pandoc:install` command and the options above, so there is nothing to register in your plugin's `index.php`.
 
-```php
-Kirby::plugin('you/your-plugin', [
-    'commands' => [
-        'pandoc:install' => \Gaufde\PandocWrapper\KirbyCommands::install(),
-    ],
-]);
-```
-
-Several plugins can register the same command; they all install the same pinned version into the same directory.
+The package registers itself only once, even when several plugins bundle their own copy, and does nothing when used outside Kirby.
 
 Point your users at the [Getting Pandoc onto the server](#getting-pandoc-onto-the-server) section of this README, and consider adding `"getkirby/cli": "Run kirby pandoc:install"` to your plugin's `suggest`.
 

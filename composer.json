@@ -9,7 +9,10 @@
     "autoload": {
         "psr-4": {
             "Gaufde\\PandocWrapper\\": "src/"
-        }
+        },
+        "files": [
+            "bootstrap.php"
+        ]
     },
     "suggest": {
         "ext-curl": "Faster downloads for the pandoc installer"

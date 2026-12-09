@@ -5,11 +5,8 @@ namespace Gaufde\PandocWrapper;
 use Throwable;
 
 /**
- * Kirby CLI command definitions for plugins that depend on this package:
- *
- *     'commands' => [
- *         'pandoc:install' => \Gaufde\PandocWrapper\KirbyCommands::install(),
- *     ],
+ * Kirby CLI command definitions. bootstrap.php registers these
+ * automatically; plugins no longer need to register them themselves.
  */
 class KirbyCommands
 {
