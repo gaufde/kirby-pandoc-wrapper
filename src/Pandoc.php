@@ -5,11 +5,14 @@ namespace Gaufde\PandocWrapper;
 use Exception;
 use Kirby\Cms\App;
 
+/**
+ * @api
+ */
 class Pandoc
 {
-    public const DEFAULT_TIMEOUT        = 30;
-    public const DEFAULT_MEMORY_LIMIT   = '512M';
-    public const DEFAULT_MAX_INPUT_SIZE = 10 * 1024 * 1024;
+    public const int DEFAULT_TIMEOUT          = 30;
+    public const string DEFAULT_MEMORY_LIMIT  = '512M';
+    public const int DEFAULT_MAX_INPUT_SIZE   = 10 * 1024 * 1024;
 
     private string $binaryPath;
     private int|float|false $timeout;
@@ -86,7 +89,8 @@ class Pandoc
             }
         }
 
-        if ($found = $this->findOnPath()) {
+        $found = $this->findOnPath();
+        if ($found !== null) {
             return $found;
         }
 
@@ -97,9 +101,15 @@ class Pandoc
         );
     }
 
+    /**
+     * PATH is server configuration, and whoever controls it already
+     * controls which programs run, so a binary found there is trusted.
+     *
+     * @psalm-taint-escape shell
+     */
     private function findOnPath(): ?string
     {
-        $dirs = explode(PATH_SEPARATOR, getenv('PATH') ?: '');
+        $dirs = explode(PATH_SEPARATOR, (string)getenv('PATH'));
 
         // php-fpm often runs with a minimal PATH; check common locations too
         array_push($dirs, '/usr/local/bin', '/usr/bin', '/opt/homebrew/bin');
@@ -136,7 +146,7 @@ class Pandoc
         // runtime never read it as an option such as --lua-filter or +RTS
         $path = realpath($filePath);
         $size = $path !== false ? @filesize($path) : false;
-        if ($size === false) {
+        if ($path === false || $size === false) {
             throw new Exception("Could not read pandoc input file: {$filePath}");
         }
         $this->checkInputSize($size);
@@ -239,7 +249,7 @@ class Pandoc
         }
 
         $stdout   = '';
-        $deadline = $this->timeout !== false ? microtime(true) + $this->timeout : null;
+        $deadline = $this->timeout !== false ? microtime(true) + (float)$this->timeout : null;
         stream_set_blocking($pipes[1], false);
 
         while (!feof($pipes[1])) {
@@ -255,11 +265,11 @@ class Pandoc
             $read    = [$pipes[1]];
             $write   = $except = null;
             $seconds = $remaining === null ? null : (int)$remaining;
-            $micros  = $remaining === null ? 0 : (int)(($remaining - $seconds) * 1e6);
+            $micros  = $remaining === null ? 0 : (int)(fmod($remaining, 1) * 1e6);
 
             // false means a signal interrupted the wait; the deadline still applies
             if (@stream_select($read, $write, $except, $seconds, $micros) > 0) {
-                $stdout .= fread($pipes[1], 65536);
+                $stdout .= (string)fread($pipes[1], 65536);
             }
         }
         fclose($pipes[1]);

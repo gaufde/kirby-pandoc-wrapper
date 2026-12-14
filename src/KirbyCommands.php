@@ -2,16 +2,20 @@
 
 namespace Gaufde\PandocWrapper;
 
+use Exception;
+use Kirby\CLI\CLI;
 use Throwable;
 
 /**
  * Kirby CLI command actions. bootstrap.php registers the commands
  * themselves, so loading them never loads this class.
  */
-class KirbyCommands
+final class KirbyCommands
 {
     /**
      * Action of `kirby pandoc:install`.
+     *
+     * @param CLI $cli
      */
     public static function run($cli): void
     {
@@ -20,9 +24,14 @@ class KirbyCommands
         $dir = $cli->arg('dir') ?: Pandoc::defaultInstallDir();
 
         try {
+            if ($dir === null) {
+                throw new Exception('No install directory found; pass one with --dir.');
+            }
             $binary = (new Installer($dir))->install(
                 (bool)$cli->arg('force'),
-                static fn (string $message) => $cli->out($message)
+                static function (string $message) use ($cli): void {
+                    $cli->out($message);
+                }
             );
         } catch (Throwable $e) {
             $cli->error($e->getMessage());

@@ -1,3 +1,4 @@
 /tests export-ignore
 /phpunit.xml export-ignore
 /.github export-ignore
+/psalm.xml export-ignore

@@ -8,7 +8,9 @@
     },
     "require-dev": {
         "getkirby/cms": "^5.0",
-        "phpunit/phpunit": "^11.5"
+        "phpunit/phpunit": "^11.5",
+        "vimeo/psalm": "^7.39",
+        "getkirby/cli": "^2.1"
     },
     "autoload": {
         "psr-4": {
@@ -23,14 +25,15 @@
         "getkirby/cli": "Run `kirby pandoc:install` to download pandoc"
     },
     "scripts": {
-        "test": "phpunit"
+        "test": "phpunit",
+        "analyse": "psalm"
     },
     "config": {
         "allow-plugins": {
             "getkirby/composer-installer": false
         },
         "platform": {
-            "php": "8.3"
+            "php": "8.3.16"
         },
         "platform-check": false
     }

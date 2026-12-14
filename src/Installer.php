@@ -11,17 +11,19 @@ use RecursiveIteratorIterator;
  * Downloads a pinned, checksum-verified Pandoc release from GitHub into a
  * local directory. Only ever runs when explicitly invoked (CLI command,
  * Composer script, etc.) — never implicitly during a web request.
+ *
+ * @api
  */
 class Installer
 {
-    public const VERSION = '3.9';
+    public const string VERSION = '3.9';
 
     /**
      * Release asset name and SHA-256 per platform, copied from
      * https://github.com/jgm/pandoc/releases/tag/3.9. Bump these together
      * with VERSION; never fetch them at runtime.
      */
-    private const ASSETS = [
+    private const array ASSETS = [
         'linux-amd64'  => ['pandoc-3.9-linux-amd64.tar.gz', '872a10c7ec29d5278831d855b11bd4ade0df4d5ec9a089a3197bc63a37eb4003'],
         'linux-arm64'  => ['pandoc-3.9-linux-arm64.tar.gz', 'e09b97d7313bd417a35bde6c747c458486ec84f696e1cfd0f8c527cd69c89433'],
         'darwin-amd64' => ['pandoc-3.9-x86_64-macOS.zip', 'f1dfb5a433976b131818c2e69db70bb46874604367e8923412a5c2fa673f2526'],
@@ -109,6 +111,9 @@ class Installer
 
             $log("Verifying SHA-256 checksum");
             $actual = hash_file('sha256', $archive);
+            if ($actual === false) {
+                throw new Exception("Could not read downloaded archive {$archive}");
+            }
             if (!hash_equals($sha256, $actual)) {
                 throw new Exception("Checksum mismatch for {$asset}: expected {$sha256}, got {$actual}");
             }
@@ -160,6 +165,9 @@ class Installer
         try {
             if (extension_loaded('curl')) {
                 $curl = curl_init($url);
+                if ($curl === false) {
+                    throw new Exception("Could not initialize curl for {$url}");
+                }
                 curl_setopt_array($curl, [
                     CURLOPT_FILE           => $handle,
                     CURLOPT_FOLLOWLOCATION => true,
@@ -206,7 +214,7 @@ class Installer
         }
 
         $matches = glob("{$dir}/*/bin/pandoc");
-        if (empty($matches)) {
+        if ($matches === false || $matches === []) {
             throw new Exception("No bin/pandoc entry found in {$archive}");
         }
 

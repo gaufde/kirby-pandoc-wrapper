@@ -148,6 +148,7 @@ Point your users at the [Getting Pandoc onto the server](#getting-pandoc-onto-th
 ```sh
 composer install
 composer test
+composer analyse
 ```
 
 The tests don't need Pandoc, but they do need the `composer` command on your `PATH`. Don't optimize the root autoloader (`composer dump-autoload -o`), or some tests will fail.

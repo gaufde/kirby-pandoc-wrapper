@@ -35,3 +35,6 @@ jobs:
 
       - name: Run tests
         run: composer test
+
+      - name: Static analysis
+        run: composer analyse -- --no-progress --output-format=github

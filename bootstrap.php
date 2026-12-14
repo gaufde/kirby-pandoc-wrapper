@@ -2,6 +2,8 @@
 
 use Composer\Autoload\ClassLoader;
 use Gaufde\PandocWrapper\KirbyCommands;
+use Gaufde\PandocWrapper\Pandoc;
+use Kirby\CLI\CLI;
 use Kirby\Cms\App;
 
 /**
@@ -56,7 +58,8 @@ App::plugin('gaufde/kirby-pandoc-wrapper', [
             $prefix = 'Gaufde\\PandocWrapper\\';
             $newest = null;
             $loaded = array_filter(get_declared_classes(), static fn ($class) => str_starts_with($class, $prefix));
-            $probe  = $loaded === [] ? $prefix . 'Pandoc' : reset($loaded);
+            // ::class is only a string; it never loads the class
+            $probe  = $loaded === [] ? Pandoc::class : reset($loaded);
 
             // Copies of the wrapper, found without reading any installed.php,
             // so a site with a single copy pays almost nothing
@@ -70,9 +73,10 @@ App::plugin('gaufde/kirby-pandoc-wrapper', [
                 $pinTo  = (new ReflectionClass($probe))->getFileName();
                 $newest = array_values(array_filter(
                     $loaders,
-                    static fn ($loader) => realpath($loader->findFile($probe)) === $pinTo
+                    static fn ($loader) => ($file = $loader->findFile($probe)) !== false && realpath($file) === $pinTo
                 ))[0] ?? null;
             } elseif (count($loaders) > 1) {
+                $newestVersion = '0';
                 foreach ($loaders as $vendorDir => $loader) {
                     $installed = "{$vendorDir}/composer/installed.php";
                     $version   = is_file($installed)
@@ -117,7 +121,7 @@ App::plugin('gaufde/kirby-pandoc-wrapper', [
                 ],
             ],
             // Resolved only when the command runs, from the selected copy
-            'command' => static fn ($cli) => KirbyCommands::run($cli),
+            'command' => /** @param CLI $cli */ static fn ($cli) => KirbyCommands::run($cli),
         ],
     ],
 ], root: __DIR__);
