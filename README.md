@@ -13,7 +13,6 @@ The package does **not** bundle Pandoc. Pandoc either comes from the system, fro
 
 ## Installation
 
-
 ```sh
 composer require gaufde/kirby-pandoc-wrapper
 ```
@@ -78,9 +77,9 @@ The installer needs a `tar` command (standard on Linux and macOS), PHP's `exec()
 
 Pandoc always runs with [`--sandbox`](https://pandoc.org/MANUAL.html#option--sandbox): readers and writers can read only the input file, never other files on the server or the network. An image like `![](/etc/passwd)` is not embedded in a `docx` output, for example.
 
-The time, memory and input size limits above guard against inputs that make Pandoc run for a long time or use a lot of memory. They follow the recommendations in Pandoc's [note on security](https://pandoc.org/MANUAL.html#a-note-on-security). Formats must be built-in names with optional extensions, like `markdown+smart-raw_html`: a path to a custom Lua reader or writer would run code that `--sandbox` doesn't restrict, so the wrapper rejects anything else. Input files are passed to Pandoc as absolute paths after `--`, so a file name can never be read as an option.
+The time, memory and input size limits above guard against inputs that make Pandoc run for a long time or use a lot of memory. They follow the recommendations in Pandoc's [note on security](https://pandoc.org/MANUAL.html#a-note-on-security). Formats must be Pandoc's built-in format names, optionally with extensions such as `markdown+smart-raw_html`. Custom Lua readers and writers are rejected, because they can run any code.
 
-Error messages include Pandoc's stderr and the binary's path, so log them rather than showing them to visitors. Pandoc copies raw HTML from the input into HTML output, and keeps links such as `javascript:` URLs. Before showing HTML converted from untrusted input, run it through an HTML sanitizer. Disabling the `raw_html` extension alone isn't enough.
+Error messages include server details (see [Usage](#usage)), so log them rather than showing them to visitors. Pandoc copies raw HTML from the input into HTML output, and keeps links such as `javascript:` URLs. Before showing HTML converted from untrusted input, run it through an HTML sanitizer. Disabling the `raw_html` extension alone isn't enough.
 
 ## Usage
 
@@ -113,7 +112,7 @@ The limits can be passed the same way, and take precedence over the options:
 $pandoc = new Pandoc(timeout: 60, memoryLimit: '1G', maxInputSize: false);
 ```
 
-Both methods throw an `Exception` if the conversion fails, times out or the input is too large. The message includes Pandoc's stderr output, plus the path and version of the binary that was used.
+Both methods throw an `Exception` if a format is invalid, the input is too large, or the conversion fails or times out. The message includes Pandoc's stderr output, plus the path and version of the binary that was used.
 
 ## For plugin authors
 
@@ -146,17 +145,12 @@ Point your users at the [Getting Pandoc onto the server](#getting-pandoc-onto-th
 
 ## Development
 
-The tests check the arguments, the sandbox flag and the limits against a fake Pandoc, and which copy of the wrapper wins when several plugins bundle their own:
-
 ```sh
 composer install
 composer test
 ```
 
-The bundled copy tests build fixture plugins with `composer install` and boots Kirby in a separate PHP process, so the `composer` command must be on your `PATH`. No network access is needed after the first install. Development dependencies are resolved for PHP 8.3, this package's minimum. CI runs the tests on Linux and macOS with PHP 8.3 and 8.6.
-
-Don't optimize the root autoloader (`composer dump-autoload -o`): the tests hide the repo's own copy of the wrapper from it, which an optimized class map prevents. The tests fail with a message saying so if it happens.
-
+The tests don't need Pandoc, but they do need the `composer` command on your `PATH`. Don't optimize the root autoloader (`composer dump-autoload -o`), or some tests will fail.
 
 ## License
 
