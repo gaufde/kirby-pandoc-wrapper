@@ -9,4 +9,11 @@
             <directory>tests</directory>
         </testsuite>
     </testsuites>
+    <!-- Report deprecations from this package only, not from Kirby or other dependencies -->
+    <source ignoreIndirectDeprecations="true">
+        <include>
+            <directory>src</directory>
+            <file>bootstrap.php</file>
+        </include>
+    </source>
 </phpunit>

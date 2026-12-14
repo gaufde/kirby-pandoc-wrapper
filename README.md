@@ -73,6 +73,8 @@ The installer needs a `tar` command (standard on Linux and macOS), PHP's `exec()
 | `gaufde.kirby-pandoc-wrapper.memoryLimit` | `'512M'` | Pandoc's heap limit, passed as `+RTS -M512M -RTS`. `false` turns it off. |
 | `gaufde.kirby-pandoc-wrapper.maxInputSize` | `10485760` (10 MB) | Largest input in bytes; bigger inputs throw before Pandoc starts. `false` turns it off. |
 
+An option of the wrong type, such as a timeout given as a string, throws an exception naming the option.
+
 ## Security
 
 Pandoc always runs with [`--sandbox`](https://pandoc.org/MANUAL.html#option--sandbox): readers and writers can read only the input file, never other files on the server or the network. An image like `![](/etc/passwd)` is not embedded in a `docx` output, for example.
@@ -116,7 +118,7 @@ Both methods throw an `Exception` if a format is invalid, the input is too large
 
 ## For plugin authors
 
-Require the package and load your plugin's `vendor/autoload.php` (or rely on the site's Composer autoloader). The package registers itself as the Kirby plugin `gaufde/kirby-pandoc-wrapper`, which provides the `pandoc:install` command and the options above, so there is nothing to register in your plugin's `index.php`.
+Require the package and load your plugin's `vendor/autoload.php` (or rely on the site's Composer autoloader). The package registers itself as the Kirby plugin `gaufde/kirby-pandoc-wrapper`, which provides the `pandoc:install` command, so there is nothing to register in your plugin's `index.php`. The options above are read straight from the site's config.
 
 The package registers itself only once, even when several plugins bundle their own copy, and does nothing when used outside Kirby.
 

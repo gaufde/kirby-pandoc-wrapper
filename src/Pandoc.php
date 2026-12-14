@@ -42,11 +42,17 @@ class Pandoc
         string|false|null $memoryLimit = null,
         int|false|null $maxInputSize = null,
     ) {
-        $binary ??= self::kirbyOption('binary');
+        $binary ??= self::kirbyOption('binary', 'a string', is_string(...));
 
-        $this->timeout      = $timeout ?? self::kirbyOption('timeout') ?? self::DEFAULT_TIMEOUT;
-        $this->memoryLimit  = $memoryLimit ?? self::kirbyOption('memoryLimit') ?? self::DEFAULT_MEMORY_LIMIT;
-        $this->maxInputSize = $maxInputSize ?? self::kirbyOption('maxInputSize') ?? self::DEFAULT_MAX_INPUT_SIZE;
+        $this->timeout = $timeout
+            ?? self::kirbyOption('timeout', 'a number or false', static fn ($value) => is_int($value) || is_float($value) || $value === false)
+            ?? self::DEFAULT_TIMEOUT;
+        $this->memoryLimit = $memoryLimit
+            ?? self::kirbyOption('memoryLimit', 'a string or false', static fn ($value) => is_string($value) || $value === false)
+            ?? self::DEFAULT_MEMORY_LIMIT;
+        $this->maxInputSize = $maxInputSize
+            ?? self::kirbyOption('maxInputSize', 'an integer or false', static fn ($value) => is_int($value) || $value === false)
+            ?? self::DEFAULT_MAX_INPUT_SIZE;
 
         if ($this->memoryLimit !== false && !preg_match('/^\d+[kKmMgG]?$/', $this->memoryLimit)) {
             throw new Exception("Invalid pandoc memory limit: {$this->memoryLimit}");
@@ -69,7 +75,13 @@ class Pandoc
             return null;
         }
 
-        return self::kirbyOption('installDir') ?? $kirby->root('cache') . '/pandoc';
+        $installDir = self::kirbyOption('installDir', 'a string', is_string(...));
+        if ($installDir !== null) {
+            return $installDir;
+        }
+
+        $cache = $kirby->root('cache');
+        return $cache !== null ? $cache . '/pandoc' : null;
     }
 
     private function checkBinary(string $binary): string
@@ -129,9 +141,24 @@ class Pandoc
         return class_exists(App::class) ? App::instance(null, true) : null;
     }
 
-    private static function kirbyOption(string $key): mixed
+    /**
+     * A `gaufde.kirby-pandoc-wrapper.*` option, or null if it isn't set.
+     * A value of the wrong type throws here, naming the option, rather
+     * than as a TypeError somewhere further in.
+     *
+     * @param callable(mixed): bool $isValid
+     */
+    private static function kirbyOption(string $key, string $expected, callable $isValid): mixed
     {
-        return self::kirby()?->option("gaufde.kirby-pandoc-wrapper.{$key}");
+        $value = self::kirby()?->option("gaufde.kirby-pandoc-wrapper.{$key}");
+
+        if ($value !== null && !$isValid($value)) {
+            throw new Exception(
+                "The gaufde.kirby-pandoc-wrapper.{$key} option must be {$expected}, not " . get_debug_type($value) . "."
+            );
+        }
+
+        return $value;
     }
 
     /**

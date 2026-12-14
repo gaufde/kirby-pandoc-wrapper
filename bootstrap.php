@@ -35,14 +35,6 @@ if (App::plugin('gaufde/kirby-pandoc-wrapper') !== null) {
 }
 
 App::plugin('gaufde/kirby-pandoc-wrapper', [
-    'options' => [
-        'binary'       => null,
-        'installDir'   => null,
-        // null uses the defaults in Pandoc; false turns a limit off
-        'timeout'      => null,
-        'memoryLimit'  => null,
-        'maxInputSize' => null,
-    ],
     'hooks' => [
         // Every plugin has registered its autoloader by now. Not static:
         // Kirby binds hooks to the app
