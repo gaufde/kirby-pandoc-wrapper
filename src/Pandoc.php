@@ -130,17 +130,18 @@ class Pandoc
      */
     public function convertFile(string $filePath, string $fromFormat, string $toFormat): string
     {
-        $size = @filesize($filePath);
+        $formatArgs = $this->formatArgs($fromFormat, $toFormat);
+
+        // An absolute path can't start with "-" or "+", so pandoc and its
+        // runtime never read it as an option such as --lua-filter or +RTS
+        $path = realpath($filePath);
+        $size = $path !== false ? @filesize($path) : false;
         if ($size === false) {
             throw new Exception("Could not read pandoc input file: {$filePath}");
         }
         $this->checkInputSize($size);
 
-        return $this->run([
-            '--from=' . $fromFormat,
-            '--to=' . $toFormat,
-            $filePath,
-        ]);
+        return $this->run([...$formatArgs, '--', $path]);
     }
 
     /**
@@ -148,12 +149,10 @@ class Pandoc
      */
     public function convertString(string $content, string $fromFormat, string $toFormat): string
     {
+        $formatArgs = $this->formatArgs($fromFormat, $toFormat);
         $this->checkInputSize(strlen($content));
 
-        return $this->run([
-            '--from=' . $fromFormat,
-            '--to=' . $toFormat,
-        ], $content);
+        return $this->run($formatArgs, $content);
     }
 
     public function getBinaryPath(): string
@@ -174,6 +173,24 @@ class Pandoc
         }
 
         return $matches[1];
+    }
+
+    /**
+     * Only built-in format names with optional extensions, like
+     * markdown+smart-raw_html. Anything else could be a path to a custom
+     * Lua reader or writer, which --sandbox doesn't restrict.
+     *
+     * @return string[]
+     */
+    private function formatArgs(string $fromFormat, string $toFormat): array
+    {
+        foreach ([$fromFormat, $toFormat] as $format) {
+            if (!preg_match('/^[a-z0-9_]+([+-][a-z0-9_]+)*$/', $format)) {
+                throw new Exception("Invalid pandoc format: {$format}");
+            }
+        }
+
+        return ['--from=' . $fromFormat, '--to=' . $toFormat];
     }
 
     private function checkInputSize(int $size): void
@@ -197,12 +214,13 @@ class Pandoc
         }
 
         // Only stdout is a pipe: stdin and stderr go through temp files, so
-        // pandoc can never block on a full pipe that we aren't reading
+        // pandoc can never block on a full pipe that we aren't reading.
+        // Without input, stdin is /dev/null rather than PHP's own stdin.
         $stderrFile = tmpfile();
         if ($stderrFile === false) {
             throw new Exception("Could not create a temp file for pandoc's stderr.");
         }
-        $descriptors = [1 => ['pipe', 'w'], 2 => $stderrFile];
+        $descriptors = [0 => ['file', '/dev/null', 'r'], 1 => ['pipe', 'w'], 2 => $stderrFile];
 
         if ($stdin !== null) {
             $stdinFile = tmpfile();

@@ -4,7 +4,7 @@
     "type": "library",
     "license": "MIT",
     "require": {
-        "php": ">=8.1"
+        "php": "8.3 - 8.6"
     },
     "require-dev": {
         "getkirby/cms": "^5.0",
@@ -30,7 +30,7 @@
             "getkirby/composer-installer": false
         },
         "platform": {
-            "php": "8.2"
+            "php": "8.3"
         },
         "platform-check": false
     }
