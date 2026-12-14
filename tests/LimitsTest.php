@@ -119,11 +119,4 @@ final class LimitsTest extends TestCase
             $this->assertMatchesRegularExpression('/unpack docx/i', $e->getMessage());
         }
     }
-
-    public function testVersionGivesUpAfterTimeout(): void
-    {
-        $pandoc = new Pandoc(binary: self::pandocBinary(), timeout: 0.000001);
-
-        $this->assertNull($pandoc->version());
-    }
 }

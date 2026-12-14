@@ -20,6 +20,14 @@ class Pandoc
     private int|false $maxInputSize;
 
     /**
+     * Versions by binary path, kept for the rest of the process so that
+     * several plugins checking the version start pandoc only once.
+     *
+     * @var array<string, string>
+     */
+    private static array $versions = [];
+
+    /**
      * Binary resolution order:
      *  1. $binary argument, else the `gaufde.kirby-pandoc-wrapper.binary` Kirby option
      *  2. A binary previously installed by Installer into $installDir
@@ -199,9 +207,14 @@ class Pandoc
 
     /**
      * Version reported by `pandoc --version`, or null if it can't be determined.
+     * A known version is cached per binary; an unknown one is retried next time.
      */
     public function version(): ?string
     {
+        if (isset(self::$versions[$this->binaryPath])) {
+            return self::$versions[$this->binaryPath];
+        }
+
         // Under the same time limit as conversions, since a failed conversion calls this too
         try {
             [$code, $stdout] = $this->runProcess(['--version']);
@@ -213,7 +226,35 @@ class Pandoc
             return null;
         }
 
-        return $matches[1];
+        return self::$versions[$this->binaryPath] = $matches[1];
+    }
+
+    /**
+     * Whether the binary is at least $minimum, like '3.1.2'. Missing parts
+     * count as zero, so 3.9 meets 3.9.0. An unknown version counts as too old.
+     */
+    public function isAtLeast(string $minimum): bool
+    {
+        if (!preg_match('/^\d+(\.\d+)*$/', $minimum)) {
+            throw new Exception("Invalid pandoc version: {$minimum}");
+        }
+
+        $version = $this->version();
+        if ($version === null) {
+            return false;
+        }
+
+        $actual = array_map('intval', explode('.', $version));
+        $wanted = array_map('intval', explode('.', $minimum));
+
+        for ($i = 0, $parts = max(count($actual), count($wanted)); $i < $parts; $i++) {
+            $difference = ($actual[$i] ?? 0) <=> ($wanted[$i] ?? 0);
+            if ($difference !== 0) {
+                return $difference > 0;
+            }
+        }
+
+        return true;
     }
 
     /**

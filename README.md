@@ -99,7 +99,12 @@ $html = $pandoc->convertString('*Hello*', 'markdown', 'html');
 // Which binary is being used, and its version (null if it can't be determined)
 $pandoc->getBinaryPath();
 $pandoc->version();
+
+// Whether the binary is at least a given version; false if the version is unknown
+$pandoc->isAtLeast('3.1.2');
 ```
+
+If your plugin needs a newer Pandoc than 2.15, check with `isAtLeast()` right before converting rather than on every request. The version is looked up once per binary and kept for the rest of the request, so several plugins checking it start Pandoc only once.
 
 Outside Kirby, pass the binary or install directory explicitly:
 
