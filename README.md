@@ -9,6 +9,7 @@ The package does **not** bundle Pandoc. Pandoc either comes from the system, fro
 - PHP 8.1+
 - `proc_open` enabled (used to run Pandoc)
 - macOS or Linux, on x86_64 or arm64
+- Pandoc 2.15 or newer (for `--sandbox`), built with RTS options enabled unless the memory limit is turned off
 
 ## Installation
 
@@ -69,6 +70,15 @@ The installer needs a `tar` command (standard on Linux and macOS), PHP's `exec()
 | --- | --- | --- |
 | `gaufde.kirby-pandoc-wrapper.binary` | `null` | Absolute path to a Pandoc executable. Takes precedence over everything else. |
 | `gaufde.kirby-pandoc-wrapper.installDir` | `{cache root}/pandoc` | Where `pandoc:install` puts Pandoc and where the wrapper looks for it. |
+| `gaufde.kirby-pandoc-wrapper.timeout` | `30` | Seconds a conversion may run before Pandoc is killed. `false` turns it off. |
+| `gaufde.kirby-pandoc-wrapper.memoryLimit` | `'512M'` | Pandoc's heap limit, passed as `+RTS -M512M -RTS`. `false` turns it off. |
+| `gaufde.kirby-pandoc-wrapper.maxInputSize` | `10485760` (10 MB) | Largest input in bytes; bigger inputs throw before Pandoc starts. `false` turns it off. |
+
+## Security
+
+Pandoc always runs with [`--sandbox`](https://pandoc.org/MANUAL.html#option--sandbox): readers and writers can read only the input file, never other files on the server or the network. An image like `![](/etc/passwd)` is not embedded in a `docx` output, for example.
+
+The time, memory and input size limits above guard against inputs that make Pandoc run for a long time or use a lot of memory. They follow the recommendations in Pandoc's [note on security](https://pandoc.org/MANUAL.html#a-note-on-security). The `--from` and `--to` formats are passed through as is, so don't let untrusted users pick them.
 
 ## Usage
 
@@ -95,7 +105,13 @@ $pandoc = new Pandoc(binary: '/usr/local/bin/pandoc');
 $pandoc = new Pandoc(installDir: '/var/lib/myapp/pandoc');
 ```
 
-Both methods throw an `Exception` if the conversion fails. The message includes Pandoc's stderr output, plus the path and version of the binary that was used.
+The limits can be passed the same way, and take precedence over the options:
+
+```php
+$pandoc = new Pandoc(timeout: 60, memoryLimit: '1G', maxInputSize: false);
+```
+
+Both methods throw an `Exception` if the conversion fails, times out or the input is too large. The message includes Pandoc's stderr output, plus the path and version of the binary that was used.
 
 ## For plugin authors
 
@@ -128,7 +144,7 @@ Point your users at the [Getting Pandoc onto the server](#getting-pandoc-onto-th
 
 ## Development
 
-The tests check which copy of the wrapper wins when several plugins bundle their own:
+The tests check the sandbox flag and limits against a fake Pandoc, and which copy of the wrapper wins when several plugins bundle their own:
 
 ```sh
 composer install

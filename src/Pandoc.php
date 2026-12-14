@@ -7,7 +7,14 @@ use Kirby\Cms\App;
 
 class Pandoc
 {
+    public const DEFAULT_TIMEOUT        = 30;
+    public const DEFAULT_MEMORY_LIMIT   = '512M';
+    public const DEFAULT_MAX_INPUT_SIZE = 10 * 1024 * 1024;
+
     private string $binaryPath;
+    private int|float|false $timeout;
+    private string|false $memoryLimit;
+    private int|false $maxInputSize;
 
     /**
      * Binary resolution order:
@@ -18,10 +25,29 @@ class Pandoc
      *
      * Nothing is ever downloaded here; run `kirby pandoc:install` to
      * install the pinned release.
+     *
+     * Limits, each falling back to its Kirby option, then to the default;
+     * false turns a limit off:
+     *  - $timeout: seconds before pandoc is killed
+     *  - $memoryLimit: pandoc's heap limit, passed as `+RTS -M<limit> -RTS`
+     *  - $maxInputSize: largest input in bytes
      */
-    public function __construct(?string $binary = null, ?string $installDir = null)
-    {
+    public function __construct(
+        ?string $binary = null,
+        ?string $installDir = null,
+        int|float|false|null $timeout = null,
+        string|false|null $memoryLimit = null,
+        int|false|null $maxInputSize = null,
+    ) {
         $binary ??= self::kirbyOption('binary');
+
+        $this->timeout      = $timeout ?? self::kirbyOption('timeout') ?? self::DEFAULT_TIMEOUT;
+        $this->memoryLimit  = $memoryLimit ?? self::kirbyOption('memoryLimit') ?? self::DEFAULT_MEMORY_LIMIT;
+        $this->maxInputSize = $maxInputSize ?? self::kirbyOption('maxInputSize') ?? self::DEFAULT_MAX_INPUT_SIZE;
+
+        if ($this->memoryLimit !== false && !preg_match('/^\d+[kKmMgG]?$/', $this->memoryLimit)) {
+            throw new Exception("Invalid pandoc memory limit: {$this->memoryLimit}");
+        }
 
         // Only look up the default install dir when it's actually needed
         $this->binaryPath = $binary !== null
@@ -93,7 +119,7 @@ class Pandoc
         return class_exists(App::class) ? App::instance(null, true) : null;
     }
 
-    private static function kirbyOption(string $key): ?string
+    private static function kirbyOption(string $key): mixed
     {
         return self::kirby()?->option("gaufde.kirby-pandoc-wrapper.{$key}");
     }
@@ -104,6 +130,12 @@ class Pandoc
      */
     public function convertFile(string $filePath, string $fromFormat, string $toFormat): string
     {
+        $size = @filesize($filePath);
+        if ($size === false) {
+            throw new Exception("Could not read pandoc input file: {$filePath}");
+        }
+        $this->checkInputSize($size);
+
         return $this->run([
             '--from=' . $fromFormat,
             '--to=' . $toFormat,
@@ -116,6 +148,8 @@ class Pandoc
      */
     public function convertString(string $content, string $fromFormat, string $toFormat): string
     {
+        $this->checkInputSize(strlen($content));
+
         return $this->run([
             '--from=' . $fromFormat,
             '--to=' . $toFormat,
@@ -142,11 +176,26 @@ class Pandoc
         return $matches[1];
     }
 
+    private function checkInputSize(int $size): void
+    {
+        if ($this->maxInputSize !== false && $size > $this->maxInputSize) {
+            throw new Exception("Pandoc input is {$size} bytes, over the limit of {$this->maxInputSize} bytes.");
+        }
+    }
+
     /**
+     * Runs pandoc with --sandbox, so readers and writers can't touch files
+     * beyond the input or reach the network, under the memory and time limits.
+     *
      * @param string[] $args
      */
     private function run(array $args, ?string $stdin = null): string
     {
+        $args = ['--sandbox', ...$args];
+        if ($this->memoryLimit !== false) {
+            $args = ['+RTS', '-M' . $this->memoryLimit, '-RTS', ...$args];
+        }
+
         // Only stdout is a pipe: stdin and stderr go through temp files, so
         // pandoc can never block on a full pipe that we aren't reading
         $stderrFile = tmpfile();
@@ -164,15 +213,37 @@ class Pandoc
             $descriptors[0] = $stdinFile;
         }
 
-        $cmd = implode(' ', array_map('escapeshellarg', [$this->binaryPath, ...$args]));
-
-        $process = proc_open($cmd, $descriptors, $pipes);
+        // An array command runs pandoc without a shell, so killing the process kills pandoc
+        $process = proc_open([$this->binaryPath, ...$args], $descriptors, $pipes);
 
         if (!is_resource($process)) {
             throw new Exception("Failed to start pandoc process.");
         }
 
-        $stdout = stream_get_contents($pipes[1]);
+        $stdout   = '';
+        $deadline = $this->timeout !== false ? microtime(true) + $this->timeout : null;
+        stream_set_blocking($pipes[1], false);
+
+        while (!feof($pipes[1])) {
+            $remaining = $deadline !== null ? $deadline - microtime(true) : null;
+
+            if ($remaining !== null && $remaining <= 0) {
+                proc_terminate($process, 9);
+                fclose($pipes[1]);
+                proc_close($process);
+                throw new Exception("Pandoc took longer than {$this->timeout} seconds and was stopped.");
+            }
+
+            $read    = [$pipes[1]];
+            $write   = $except = null;
+            $seconds = $remaining === null ? null : (int)$remaining;
+            $micros  = $remaining === null ? 0 : (int)(($remaining - $seconds) * 1e6);
+
+            // false means a signal interrupted the wait; the deadline still applies
+            if (@stream_select($read, $write, $except, $seconds, $micros) > 0) {
+                $stdout .= fread($pipes[1], 65536);
+            }
+        }
         fclose($pipes[1]);
 
         $returnCode = proc_close($process);
