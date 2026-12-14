@@ -20,6 +20,11 @@
             "bootstrap.php"
         ]
     },
+    "autoload-dev": {
+        "psr-4": {
+            "Gaufde\\PandocWrapper\\Tests\\": "tests/"
+        }
+    },
     "suggest": {
         "ext-curl": "Faster downloads for the pandoc installer",
         "getkirby/cli": "Run `kirby pandoc:install` to download pandoc"

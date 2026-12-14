@@ -7,11 +7,13 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 /**
- * Checks that input paths and formats can't smuggle options into pandoc,
- * against a fake pandoc that prints the arguments it gets.
+ * Checks against a real pandoc that input paths and formats can't smuggle
+ * in options or Lua code.
  */
 final class ArgumentsTest extends TestCase
 {
+    use RealPandoc;
+
     private string $dir;
     private string $cwd;
 
@@ -21,6 +23,12 @@ final class ArgumentsTest extends TestCase
         mkdir($this->dir);
         $this->dir = realpath($this->dir);
         $this->cwd = getcwd();
+
+        // Leaves a marker file if pandoc ever runs it
+        file_put_contents("{$this->dir}/x.lua", implode("\n", [
+            'io.open(' . var_export("{$this->dir}/lua-ran", true) . ', "w"):close()',
+            'function Writer() return "" end',
+        ]));
     }
 
     protected function tearDown(): void
@@ -30,16 +38,15 @@ final class ArgumentsTest extends TestCase
     }
 
     #[DataProvider('optionLikeFileNames')]
-    public function testPassesFileAsAbsolutePathAfterDoubleDash(string $name): void
+    public function testReadsOptionLikeFileNameAsInput(string $name): void
     {
         file_put_contents("{$this->dir}/{$name}", '# hi');
         chdir($this->dir);
-        $pandoc = new Pandoc(binary: $this->fakePandoc('printf "%s\n" "$@"'));
+        $pandoc = new Pandoc(binary: self::pandocBinary(), timeout: 5);
 
-        $this->assertSame(
-            ['+RTS', '-M512M', '-RTS', '--sandbox', '--from=markdown', '--to=html', '--', "{$this->dir}/{$name}"],
-            explode("\n", trim($pandoc->convertFile($name, 'markdown', 'html')))
-        );
+        $this->assertStringContainsString('>hi</h1>', $pandoc->convertFile($name, 'markdown', 'html'));
+        $this->assertFileDoesNotExist("{$this->dir}/lua-ran");
+        $this->assertFileDoesNotExist("{$this->dir}/x.html");
     }
 
     public static function optionLikeFileNames(): array
@@ -53,37 +60,33 @@ final class ArgumentsTest extends TestCase
 
     public function testRejectsMissingFile(): void
     {
-        $pandoc = new Pandoc(binary: $this->fakePandoc('true'));
+        $pandoc = new Pandoc(binary: self::pandocBinary());
 
         $this->expectExceptionMessage('Could not read pandoc input file');
         $pandoc->convertFile("{$this->dir}/missing.md", 'markdown', 'html');
     }
 
     #[DataProvider('validFormats')]
-    public function testAcceptsFormatsWithExtensions(string $format): void
+    public function testAcceptsFormatsWithExtensions(string $from, string $to, string $expected): void
     {
-        $pandoc = new Pandoc(binary: $this->fakePandoc('printf "%s\n" "$@"'));
+        $pandoc = new Pandoc(binary: self::pandocBinary());
 
-        $this->assertContains(
-            "--to={$format}",
-            explode("\n", trim($pandoc->convertString('', 'markdown', $format)))
-        );
+        $this->assertSame($expected, $pandoc->convertString('"hi" <b>x</b>', $from, $to));
     }
 
     public static function validFormats(): array
     {
         return [
-            'plain'      => ['html5'],
-            'underscore' => ['commonmark_x'],
-            'extensions' => ['markdown+smart-raw_html'],
+            'plain'      => ['markdown', 'html5', "<p>“hi” <b>x</b></p>\n"],
+            'underscore' => ['commonmark_x', 'html', "<p>“hi” <b>x</b></p>\n"],
+            'extensions' => ['markdown-smart-raw_html', 'html', "<p>\"hi\" &lt;b&gt;x&lt;/b&gt;</p>\n"],
         ];
     }
 
     #[DataProvider('invalidFormats')]
     public function testRejectsFormatsThatAreNotNames(string $format): void
     {
-        $ran    = "{$this->dir}/ran";
-        $pandoc = new Pandoc(binary: $this->fakePandoc('touch ' . escapeshellarg($ran)));
+        $pandoc = new Pandoc(binary: self::pandocBinary());
 
         foreach ([[$format, 'html'], ['markdown', $format]] as [$from, $to]) {
             try {
@@ -93,8 +96,6 @@ final class ArgumentsTest extends TestCase
                 $this->assertStringContainsString('Invalid pandoc format', $e->getMessage());
             }
         }
-
-        $this->assertFileDoesNotExist($ran);
     }
 
     public static function invalidFormats(): array
@@ -110,25 +111,37 @@ final class ArgumentsTest extends TestCase
         ];
     }
 
+    public function testNeverRunsLuaWriterGivenAsFormat(): void
+    {
+        $pandoc = new Pandoc(binary: self::pandocBinary());
+
+        try {
+            $pandoc->convertString('hi', 'markdown', "{$this->dir}/x.lua");
+        } catch (\Exception) {
+        }
+
+        $this->assertFileDoesNotExist("{$this->dir}/lua-ran");
+    }
+
+    /**
+     * The one test with a fake pandoc: given a file path, a real pandoc
+     * never reads stdin, so only a script can show which stdin it got.
+     */
     public function testFileConversionGetsEmptyStdin(): void
     {
         $file = "{$this->dir}/input.md";
         file_put_contents($file, '# hi');
 
         // Compares device and inode, with GNU stat first and BSD stat as the fallback
-        $pandoc = new Pandoc(binary: $this->fakePandoc(implode("\n", [
+        $fake = "{$this->dir}/fake-pandoc";
+        file_put_contents($fake, implode("\n", [
+            '#!/bin/sh',
             'ino() { stat -L -c %d:%i "$1" 2>/dev/null || stat -L -f %d:%i "$1"; }',
             '[ "$(ino /dev/stdin)" = "$(ino /dev/null)" ] && echo devnull || echo other',
-        ])), timeout: 5);
+        ]));
+        chmod($fake, 0755);
+        $pandoc = new Pandoc(binary: $fake, timeout: 5);
 
         $this->assertSame('devnull', trim($pandoc->convertFile($file, 'markdown', 'html')));
-    }
-
-    private function fakePandoc(string $body): string
-    {
-        $path = "{$this->dir}/pandoc";
-        file_put_contents($path, "#!/bin/sh\n{$body}\n");
-        chmod($path, 0755);
-        return $path;
     }
 }

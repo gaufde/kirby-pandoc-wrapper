@@ -202,10 +202,14 @@ class Pandoc
      */
     public function version(): ?string
     {
-        $output = [];
-        exec(escapeshellarg($this->binaryPath) . ' --version 2>&1', $output, $code);
+        // Under the same time limit as conversions, since a failed conversion calls this too
+        try {
+            [$code, $stdout] = $this->runProcess(['--version']);
+        } catch (Exception) {
+            return null;
+        }
 
-        if ($code !== 0 || !preg_match('/^pandoc ([\d.]+)/', $output[0] ?? '', $matches)) {
+        if ($code !== 0 || !preg_match('/^pandoc ([\d.]+)/', $stdout, $matches)) {
             return null;
         }
 
@@ -250,6 +254,28 @@ class Pandoc
             $args = ['+RTS', '-M' . $this->memoryLimit, '-RTS', ...$args];
         }
 
+        [$returnCode, $stdout, $stderr] = $this->runProcess($args, $stdin);
+
+        if ($returnCode !== 0) {
+            // Only probe the version on failure, so successful conversions stay a single process
+            $version = $this->version() ?? '(unknown version)';
+            throw new Exception(
+                "Pandoc conversion failed (exit {$returnCode}) using pandoc {$version} at {$this->binaryPath}; " .
+                "this plugin is tested with pandoc " . Installer::VERSION . ": {$stderr}"
+            );
+        }
+
+        return $stdout;
+    }
+
+    /**
+     * Runs the pandoc binary with $args, killing it once the timeout passes.
+     *
+     * @param string[] $args
+     * @return array{int, string, string} Exit code, stdout and stderr
+     */
+    private function runProcess(array $args, ?string $stdin = null): array
+    {
         // Only stdout is a pipe: stdin and stderr go through temp files, so
         // pandoc can never block on a full pipe that we aren't reading.
         // Without input, stdin is /dev/null rather than PHP's own stdin.
@@ -304,17 +330,7 @@ class Pandoc
         $returnCode = proc_close($process);
 
         rewind($stderrFile);
-        $stderr = stream_get_contents($stderrFile);
 
-        if ($returnCode !== 0) {
-            // Only probe the version on failure, so successful conversions stay a single process
-            $version = $this->version() ?? '(unknown version)';
-            throw new Exception(
-                "Pandoc conversion failed (exit {$returnCode}) using pandoc {$version} at {$this->binaryPath}; " .
-                "this plugin is tested with pandoc " . Installer::VERSION . ": {$stderr}"
-            );
-        }
-
-        return $stdout;
+        return [$returnCode, $stdout, (string)stream_get_contents($stderrFile)];
     }
 }

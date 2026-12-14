@@ -7,17 +7,20 @@ use Gaufde\PandocWrapper\Pandoc;
 use PHPUnit\Framework\TestCase;
 
 /**
- * Checks the sandbox flag and the time, memory and input size limits
- * against a fake pandoc, so no real pandoc is needed.
+ * Checks the sandbox, the time, memory and input size limits, and error
+ * reporting against a real pandoc.
  */
 final class LimitsTest extends TestCase
 {
+    use RealPandoc;
+
     private string $dir;
 
     protected function setUp(): void
     {
         $this->dir = sys_get_temp_dir() . '/pandoc-wrapper-' . bin2hex(random_bytes(4));
         mkdir($this->dir);
+        $this->dir = realpath($this->dir);
     }
 
     protected function tearDown(): void
@@ -25,59 +28,68 @@ final class LimitsTest extends TestCase
         exec('rm -rf ' . escapeshellarg($this->dir));
     }
 
-    public function testRunsSandboxedWithMemoryLimit(): void
+    public function testSandboxKeepsLocalFilesOutOfOutput(): void
     {
-        $pandoc = new Pandoc(binary: $this->fakePandoc('printf "%s\n" "$@"'));
+        file_put_contents("{$this->dir}/image.png", "\x89PNG\r\n\x1a\n");
+        $pandoc = new Pandoc(binary: self::pandocBinary());
 
-        $this->assertSame(
-            ['+RTS', '-M512M', '-RTS', '--sandbox', '--from=markdown', '--to=html'],
-            explode("\n", trim($pandoc->convertString('*hi*', 'markdown', 'html')))
-        );
+        $docx = $pandoc->convertString("![]({$this->dir}/image.png)", 'markdown', 'docx');
+
+        $this->assertStringStartsWith('PK', $docx);
+        $this->assertStringNotContainsString('word/media/', $docx);
+    }
+
+    public function testAppliesMemoryLimit(): void
+    {
+        $pandoc = new Pandoc(binary: self::pandocBinary(), memoryLimit: '2M');
+
+        $this->expectExceptionMessage('Heap exhausted');
+        $pandoc->convertString(self::bigMarkdown(), 'markdown', 'html');
     }
 
     public function testMemoryLimitCanBeTurnedOff(): void
     {
-        $pandoc = new Pandoc(binary: $this->fakePandoc('printf "%s\n" "$@"'), memoryLimit: false);
+        $pandoc = new Pandoc(binary: self::pandocBinary(), memoryLimit: false);
 
-        $this->assertSame(
-            ['--sandbox', '--from=markdown', '--to=html'],
-            explode("\n", trim($pandoc->convertString('*hi*', 'markdown', 'html')))
-        );
+        $this->assertStringContainsString('<strong>', $pandoc->convertString(self::bigMarkdown(), 'markdown', 'html'));
     }
 
     public function testRejectsInvalidMemoryLimit(): void
     {
         $this->expectExceptionMessage('Invalid pandoc memory limit');
-        new Pandoc(binary: $this->fakePandoc('true'), memoryLimit: '512M -RTS --lua-filter=x');
+        new Pandoc(binary: self::pandocBinary(), memoryLimit: '512M -RTS --lua-filter=x');
     }
 
     public function testKillsPandocAfterTimeout(): void
     {
-        $pandoc = new Pandoc(binary: $this->fakePandoc('exec sleep 10'), timeout: 0.5);
+        $pandoc = new Pandoc(binary: self::pandocBinary(), timeout: 0.1);
         $start  = microtime(true);
 
         try {
-            $pandoc->convertString('', 'markdown', 'html');
+            $pandoc->convertString(self::bigMarkdown(8000), 'markdown', 'html');
             $this->fail('No timeout');
         } catch (Exception $e) {
-            $this->assertStringContainsString('longer than 0.5 seconds', $e->getMessage());
+            $this->assertStringContainsString('longer than 0.1 seconds', $e->getMessage());
         }
 
-        $this->assertLessThan(3, microtime(true) - $start);
+        $this->assertLessThan(1, microtime(true) - $start);
     }
 
     public function testReadsOutputLargerThanOneChunk(): void
     {
-        $pandoc = new Pandoc(binary: $this->fakePandoc('head -c 200000 /dev/zero'));
+        $pandoc = new Pandoc(binary: self::pandocBinary());
 
-        $this->assertSame(200000, strlen($pandoc->convertString('', 'markdown', 'html')));
+        $html = $pandoc->convertString(self::bigMarkdown(), 'markdown', 'html');
+
+        $this->assertGreaterThan(65536, strlen($html));
+        $this->assertStringEndsWith("</p>\n", $html);
     }
 
     public function testRejectsOversizeString(): void
     {
-        $pandoc = new Pandoc(binary: $this->fakePandoc('cat'), maxInputSize: 10);
+        $pandoc = new Pandoc(binary: self::pandocBinary(), maxInputSize: 10);
 
-        $this->assertSame('0123456789', $pandoc->convertString('0123456789', 'markdown', 'html'));
+        $this->assertSame("<p>0123456789</p>\n", $pandoc->convertString('0123456789', 'markdown', 'html'));
         $this->expectExceptionMessage('over the limit of 10 bytes');
         $pandoc->convertString('01234567890', 'markdown', 'html');
     }
@@ -86,17 +98,32 @@ final class LimitsTest extends TestCase
     {
         $file = "{$this->dir}/input.md";
         file_put_contents($file, '01234567890');
-        $pandoc = new Pandoc(binary: $this->fakePandoc('true'), maxInputSize: 10);
+        $pandoc = new Pandoc(binary: self::pandocBinary(), maxInputSize: 10);
 
         $this->expectExceptionMessage('over the limit of 10 bytes');
         $pandoc->convertFile($file, 'markdown', 'html');
     }
 
-    private function fakePandoc(string $body): string
+    public function testReportsFailureWithVersionAndStderr(): void
     {
-        $path = "{$this->dir}/pandoc";
-        file_put_contents($path, "#!/bin/sh\n{$body}\n");
-        chmod($path, 0755);
-        return $path;
+        $pandoc  = new Pandoc(binary: self::pandocBinary());
+        $version = $pandoc->version();
+
+        $this->assertMatchesRegularExpression('/^\d+(\.\d+)+$/', (string)$version);
+
+        try {
+            $pandoc->convertString('not a zip file', 'docx', 'html');
+            $this->fail('No failure');
+        } catch (Exception $e) {
+            $this->assertStringContainsString("using pandoc {$version} at " . self::pandocBinary(), $e->getMessage());
+            $this->assertMatchesRegularExpression('/unpack docx/i', $e->getMessage());
+        }
+    }
+
+    public function testVersionGivesUpAfterTimeout(): void
+    {
+        $pandoc = new Pandoc(binary: self::pandocBinary(), timeout: 0.000001);
+
+        $this->assertNull($pandoc->version());
     }
 }

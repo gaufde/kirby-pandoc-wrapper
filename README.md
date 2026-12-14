@@ -153,7 +153,7 @@ composer test
 composer analyse
 ```
 
-The tests don't need Pandoc, but they do need the `composer` command on your `PATH`. Don't optimize the root autoloader (`composer dump-autoload -o`), or some tests will fail.
+The tests run against a real Pandoc: the one in the `PANDOC_BINARY` environment variable, or else the one the wrapper finds. Without one, they're skipped. They also need the `composer` command on your `PATH`. Don't optimize the root autoloader (`composer dump-autoload -o`), or some tests will fail.
 
 ## License
 

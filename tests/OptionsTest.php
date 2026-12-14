@@ -8,11 +8,13 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 /**
- * Checks that Kirby options are used, and that options of the wrong type
- * fail with a message naming the option.
+ * Checks against a real pandoc that Kirby options are used, and that
+ * options of the wrong type fail with a message naming the option.
  */
 final class OptionsTest extends TestCase
 {
+    use RealPandoc;
+
     private string $dir;
 
     public static function setUpBeforeClass(): void
@@ -25,8 +27,6 @@ final class OptionsTest extends TestCase
     {
         $this->dir = sys_get_temp_dir() . '/pandoc-wrapper-' . bin2hex(random_bytes(4));
         mkdir($this->dir);
-        file_put_contents("{$this->dir}/pandoc", "#!/bin/sh\nprintf \"%s\\n\" \"\$@\"\n");
-        chmod("{$this->dir}/pandoc", 0755);
     }
 
     protected function tearDown(): void
@@ -35,19 +35,31 @@ final class OptionsTest extends TestCase
         exec('rm -rf ' . escapeshellarg($this->dir));
     }
 
-    public function testUsesKirbyOptions(): void
+    public function testUsesBinaryAndInputSizeOptions(): void
     {
-        $this->kirby([
-            'binary'       => "{$this->dir}/pandoc",
-            'memoryLimit'  => '1G',
-            'maxInputSize' => 3,
-        ]);
+        $this->kirby(['binary' => self::pandocBinary(), 'maxInputSize' => 3]);
         $pandoc = new Pandoc();
 
-        $this->assertSame("{$this->dir}/pandoc", $pandoc->getBinaryPath());
-        $this->assertContains('-M1G', explode("\n", $pandoc->convertString('abc', 'markdown', 'html')));
+        $this->assertSame(self::pandocBinary(), $pandoc->getBinaryPath());
+        $this->assertSame("<p>abc</p>\n", $pandoc->convertString('abc', 'markdown', 'html'));
         $this->expectExceptionMessage('over the limit of 3 bytes');
         $pandoc->convertString('abcd', 'markdown', 'html');
+    }
+
+    public function testUsesMemoryLimitOption(): void
+    {
+        $this->kirby(['binary' => self::pandocBinary(), 'memoryLimit' => '2M']);
+
+        $this->expectExceptionMessage('Heap exhausted');
+        (new Pandoc())->convertString(self::bigMarkdown(), 'markdown', 'html');
+    }
+
+    public function testUsesTimeoutOption(): void
+    {
+        $this->kirby(['binary' => self::pandocBinary(), 'timeout' => 0.1]);
+
+        $this->expectExceptionMessage('longer than 0.1 seconds');
+        (new Pandoc())->convertString(self::bigMarkdown(8000), 'markdown', 'html');
     }
 
     public function testUsesInstallDirOption(): void
@@ -67,7 +79,7 @@ final class OptionsTest extends TestCase
     #[DataProvider('invalidOptions')]
     public function testRejectsOptionsOfTheWrongType(string $key, mixed $value, string $message): void
     {
-        $this->kirby(['binary' => "{$this->dir}/pandoc", $key => $value]);
+        $this->kirby(['binary' => self::pandocBinary(), $key => $value]);
 
         $this->expectExceptionMessage($message);
         new Pandoc();

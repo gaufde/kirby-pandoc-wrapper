@@ -33,8 +33,14 @@ jobs:
       - name: Audit dependencies
         run: composer audit
 
+      # Through the package's own installer, so every run also checks the pinned release and its checksum
+      - name: Install pandoc
+        run: |
+          binary=$(php -r 'require "vendor/autoload.php"; echo (new Gaufde\PandocWrapper\Installer($argv[1]))->install();' "$RUNNER_TEMP/pandoc")
+          echo "PANDOC_BINARY=$binary" >> "$GITHUB_ENV"
+
       - name: Run tests
-        run: composer test
+        run: composer test -- --fail-on-skipped
 
       - name: Static analysis
         run: composer analyse -- --no-progress --output-format=github
