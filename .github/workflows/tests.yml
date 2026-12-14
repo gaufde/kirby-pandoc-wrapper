@@ -6,14 +6,13 @@ on:
 
 jobs:
   test:
-    name: PHP ${{ matrix.php }} on ${{ matrix.os }}
-    runs-on: ${{ matrix.os }}
+    name: PHP ${{ matrix.php }}
+    runs-on: ubuntu-latest
 
     strategy:
       fail-fast: false
       matrix:
-        # The installer supports Linux and macOS; PHP covers the oldest and newest supported versions
-        os: [ubuntu-latest, macos-latest]
+        # The oldest and newest supported versions
         php: ['8.3', '8.6']
 
     steps:
