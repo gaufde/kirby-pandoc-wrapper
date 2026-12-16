@@ -1,5 +1,8 @@
 # Kirby Pandoc Wrapper
 
+> [!WARNING]
+> This package is in beta and not yet stable. Its API, options and behavior may change in breaking ways between releases until 1.0.
+
 A small PHP wrapper around the [Pandoc](https://pandoc.org) binary. It finds a Pandoc executable on the server and runs conversions through it.
 
 The package does **not** bundle Pandoc. Pandoc either comes from the system, from a path you configure, or from an explicit install command that fetches a pinned, checksum-verified release.
@@ -46,12 +49,12 @@ With the [Kirby CLI](https://github.com/getkirby/cli):
 kirby pandoc:install
 ```
 
-This downloads Pandoc 3.9 for the current platform from the [official GitHub release](https://github.com/jgm/pandoc/releases/tag/3.9), verifies its SHA-256 checksum against the value pinned in this package, checks that it runs, and installs it into `{cache root}/pandoc`. Run it once per server, e.g. as a deploy step.
+This downloads Pandoc 3.14 for the current platform from the [official GitHub release](https://github.com/jgm/pandoc/releases/tag/3.14), verifies its SHA-256 checksum against the value pinned in this package, checks that it runs, and installs it into `{cache root}/pandoc`. Run it once per server, e.g. as a deploy step.
 
 | Flag | Description |
 | --- | --- |
 | `--dir`, `-d` | Install somewhere other than the configured install directory |
-| `--force`, `-f` | Re-download even if Pandoc 3.9 is already installed |
+| `--force`, `-f` | Re-download even if Pandoc 3.14 is already installed |
 
 Running it again is safe: it does nothing if the pinned version is already installed.
 

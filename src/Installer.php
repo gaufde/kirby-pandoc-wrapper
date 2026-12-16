@@ -16,18 +16,18 @@ use RecursiveIteratorIterator;
  */
 class Installer
 {
-    public const string VERSION = '3.9';
+    public const string VERSION = '3.14';
 
     /**
      * Release asset name and SHA-256 per platform, copied from
-     * https://github.com/jgm/pandoc/releases/tag/3.9. Bump these together
+     * https://github.com/jgm/pandoc/releases/tag/3.14. Bump these together
      * with VERSION; never fetch them at runtime.
      */
     private const array ASSETS = [
-        'linux-amd64'  => ['pandoc-3.9-linux-amd64.tar.gz', '872a10c7ec29d5278831d855b11bd4ade0df4d5ec9a089a3197bc63a37eb4003'],
-        'linux-arm64'  => ['pandoc-3.9-linux-arm64.tar.gz', 'e09b97d7313bd417a35bde6c747c458486ec84f696e1cfd0f8c527cd69c89433'],
-        'darwin-amd64' => ['pandoc-3.9-x86_64-macOS.zip', 'f1dfb5a433976b131818c2e69db70bb46874604367e8923412a5c2fa673f2526'],
-        'darwin-arm64' => ['pandoc-3.9-arm64-macOS.zip', '7d56ac6fe6fad0a7407bcd776aa142f61ca41838f286165f79d0584fa57b24d1'],
+        'linux-amd64'  => ['pandoc-3.14-linux-amd64.tar.gz', 'c5f4720cdefb3f7bdc5d07202ef579feef0d1370773c873804dd8fdaa8c4f1b8'],
+        'linux-arm64'  => ['pandoc-3.14-linux-arm64.tar.gz', 'c692f3d78a415741bbbac4cdbbbe26fa7edca1f43d2301b982fbf4009cc8cf7f'],
+        'darwin-amd64' => ['pandoc-3.14-x86_64-macOS.zip', '891708579061e7b1c1a6ce0df30ebb3cb2b6d0ca045ed3c8554ab830c1e0c270'],
+        'darwin-arm64' => ['pandoc-3.14-arm64-macOS.zip', '58d6593884fec9d4424b641b92503c316d9c36decb2891ff8d73ae74dd3b6304'],
     ];
 
     private string $installDir;
